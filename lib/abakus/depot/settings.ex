@@ -1,7 +1,7 @@
 defmodule Abakus.Depot.Settings do
   @moduledoc """
-  Each user's settings of the Depot: the benchmark they compare their portfolios with and the Paperless their
-  receipts come from.
+  Each user's settings of the Depot: the benchmark they compare their portfolios with, the Paperless their
+  receipts come from, and their Sparer-Pauschbetrag and church tax for the dividends.
   """
 
   import Ecto.Query, warn: false
@@ -28,6 +28,19 @@ defmodule Abakus.Depot.Settings do
     |> Setting.benchmark_changeset(%{benchmark_id: security_id}, security?)
     |> Repo.insert_or_update()
   end
+
+  @doc "The user's Sparer-Pauschbetrag in cents and church tax in percent, see `Setting`."
+  def taxes(%Scope{} = scope) do
+    setting = get_settings(scope)
+    %{allowance: setting.allowance, church_tax: setting.church_tax}
+  end
+
+  @doc "The form of the user's Sparer-Pauschbetrag and church tax."
+  def change_taxes(%Setting{} = setting, attrs \\ %{}), do: Setting.tax_changeset(setting, attrs)
+
+  @doc "Sets the user's Sparer-Pauschbetrag in cents and church tax in percent."
+  def update_taxes(%Scope{} = scope, attrs),
+    do: scope |> get_settings() |> Setting.tax_changeset(attrs) |> Repo.insert_or_update()
 
   @doc "The form of the user's Paperless."
   def change_paperless(%Setting{} = setting, attrs \\ %{}),

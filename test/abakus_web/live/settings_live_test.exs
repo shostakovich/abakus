@@ -58,7 +58,8 @@ defmodule AbakusWeb.SettingsLiveTest do
                "Export",
                "Depot",
                "Depots",
-               "Belegeingang"
+               "Belegeingang",
+               "Steuern"
              ]
 
       assert has_element?(view, ~s|#settings-back-sidebar[href="/budget"]|)

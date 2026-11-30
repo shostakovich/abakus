@@ -3,13 +3,24 @@ defmodule Abakus.Depot.Securities.Security do
   A security, shared by all users. `quote_feed` and `symbol` say where prices come from.
   `latest_*` is the latest quote, `fetched_at` and `fetch_error` the last successful and the last
   failed fetch, `checked_at` the last attempt; `divvy_diary_error` why DivvyDiary last delivered
-  nothing for its ISIN, `divvy_diary_unknown` that DivvyDiary does not know it.
+  nothing for its ISIN, `divvy_diary_unknown` that DivvyDiary does not know it; `type` what it is
+  for German tax, nil while unknown.
   """
   use Abakus.Schema
 
   import Ecto.Changeset
 
   alias Abakus.Depot.Securities.ISIN
+
+  @partial_exemptions [
+    share: 0,
+    equity_fund: 30,
+    mixed_fund: 15,
+    real_estate_fund: 60,
+    foreign_real_estate_fund: 80,
+    other_fund: 0
+  ]
+  @types Keyword.keys(@partial_exemptions)
 
   schema "depot_securities" do
     field :name, :string
@@ -29,12 +40,22 @@ defmodule Abakus.Depot.Securities.Security do
     field :fetch_error, :string
     field :divvy_diary_error, :string
     field :divvy_diary_unknown, :boolean, default: false
+    field :type, Ecto.Enum, values: @types
 
     timestamps()
   end
 
   @ter "ter"
   @fund_size "aum"
+
+  @doc """
+  The security types for German tax with their Teilfreistellung in percent; a security without
+  one is unknown, see `Abakus.Depot.DividendTax`.
+  """
+  def types, do: @partial_exemptions
+
+  @doc "The Teilfreistellung of a security type in percent."
+  def partial_exemption(type), do: Keyword.fetch!(@partial_exemptions, type)
 
   @doc "The TER from its attribute as a fraction, e.g. 0.002 for 0.20 %; nil without one."
   def ter(%__MODULE__{attributes: %{@ter => ter}}) when is_float(ter), do: Decimal.from_float(ter)
@@ -77,10 +98,13 @@ defmodule Abakus.Depot.Securities.Security do
         do: {type, attributes[key]}
   end
 
-  @doc "Changes where prices come from, the ISIN and whether it is retired; a blank ISIN removes it."
+  @doc """
+  Changes where prices come from, the ISIN, whether it is retired and its type; a blank ISIN
+  removes it.
+  """
   def changeset(security, attrs) do
     security
-    |> cast(attrs, [:quote_feed, :symbol, :isin, :retired])
+    |> cast(attrs, [:quote_feed, :symbol, :isin, :retired, :type])
     |> update_change(:symbol, &(&1 && String.trim(&1)))
     |> validate_required([:quote_feed])
     |> then(fn cs ->

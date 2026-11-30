@@ -18,7 +18,7 @@ defmodule Abakus.Depot.MarketData.DivvyDiary.Response do
 
   require Logger
 
-  @doc "`composition/1`, `dividends/1`, `ter/1` and `fund_size/1` in one map."
+  @doc "`composition/1`, `dividends/1`, `ter/1`, `fund_size/1` and `share?/1` in one map."
   def symbol(json) do
     with {:ok, composition} <- composition(json),
          {:ok, dividends} <- dividends(json) do
@@ -27,10 +27,24 @@ defmodule Abakus.Depot.MarketData.DivvyDiary.Response do
          composition: composition,
          dividends: dividends,
          ter: ter(json),
-         fund_size: fund_size(json)
+         fund_size: fund_size(json),
+         share?: share?(json)
        }}
     end
   end
+
+  @doc """
+  Whether the answer is a share's: its own country as an ISO code, no weightings and no fund's
+  `securityType`; a fund's country is „mixed“, even without weightings.
+  """
+  def share?(%{"country" => country} = json) when is_binary(country) do
+    country =~ ~r/\A[A-Z]{2}\z/ and json["securityType"] not in ["ETF", "ETC", "Fund", "FUND"] and
+      empty?(json["countryWeightings"]) and empty?(json["sectorWeightings"])
+  end
+
+  def share?(_json), do: false
+
+  defp empty?(weights), do: weights in [nil, [], %{}]
 
   @doc "The TER as a fraction; nil when missing or not a number of at least 0."
   def ter(%{"ter" => ter}) when is_number(ter) and ter >= 0, do: ter

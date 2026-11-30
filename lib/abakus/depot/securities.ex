@@ -382,6 +382,15 @@ defmodule Abakus.Depot.Securities do
   def store_ter_and_fund_size(%Security{} = security, ter, fund_size),
     do: security |> Security.ter_and_fund_size_changeset(ter, fund_size) |> Repo.update!()
 
+  @doc """
+  Sets the type of a security DivvyDiary lists as a share to share while its type is unknown; a
+  type a user set stays.
+  """
+  def preset_share_type(%Security{type: nil} = security, true = _share?),
+    do: security |> Ecto.Changeset.change(type: :share) |> Repo.update!()
+
+  def preset_share_type(%Security{} = security, _share?), do: security
+
   @doc "The compositions of the securities with `ids` as `%{security_id => composition}`."
   def list_compositions(ids) do
     from(c in Composition, where: c.security_id in ^ids)

@@ -66,6 +66,23 @@ defmodule Abakus.Depot.MarketData.DivvyDiaryTest do
     end
   end
 
+  describe "Response.share?/1" do
+    test "a share has its own country and no weightings, a fund has weightings" do
+      share = %{"country" => "DE", "countryWeightings" => [], "sectorWeightings" => nil}
+
+      assert Response.share?(share)
+      refute Response.share?(@json)
+      refute Response.share?(Map.delete(share, "country"))
+    end
+
+    test "a fund without weightings is no share" do
+      fund = %{"country" => "mixed", "countryWeightings" => [], "sectorWeightings" => []}
+
+      refute Response.share?(fund)
+      refute Response.share?(%{fund | "country" => "IE"} |> Map.put("securityType", "ETF"))
+    end
+  end
+
   describe "Response.symbol/1" do
     test "reads the composition and the dividends, without those marked as forecast" do
       assert {:ok, %{composition: %{countries: %{"US" => 0.5}}, dividends: dividends}} =
