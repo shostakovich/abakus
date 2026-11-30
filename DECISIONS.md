@@ -377,3 +377,19 @@ Accepted, 2026-11-01 (#123).
   each platform keeps its own screens and its interaction, the Mac's AppKit pieces included.
 - **Consequences:** A rule in a view model reaches both platforms at once, but a screen is laid out per platform,
   and the Mac's view models lose what they know of AppKit.
+
+## 0032. Dividend forecasts are taxed by rule
+
+Accepted, 2026-11-30
+
+- **Context:** The forecast's net was each security's net-to-gross ratio of the last 12 months, which mixes
+  payments inside and outside the Sparer-Pauschbetrag and cannot say when the allowance runs out; received
+  dividends keep their taxes only as one sum.
+- **Decision:** Expected dividends are taxed by rule per calendar year in pay-date order: the user's
+  Sparer-Pauschbetrag and church tax from the Depot settings, Teilfreistellung by the security's type, withholding
+  tax by the ISIN's country credited up to 15 % through the Quellensteuertopf; received dividends use the allowance
+  by the same rules. The learned ratio stays only for a security without type or a country without rate, 26.375 %
+  without received dividends.
+- **Consequences:** Users set a type per fund, for everyone who holds it, as securities are shared, and Abakus keeps
+  a withholding table; interest, sales gains and the Vorabpauschale do not count against the allowance, so the
+  forecast is too optimistic for users who have them.
