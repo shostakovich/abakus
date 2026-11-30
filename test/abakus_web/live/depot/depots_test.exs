@@ -127,10 +127,10 @@ defmodule AbakusWeb.Depot.DepotsTest do
 
   test "Dividenden of a portfolio count only its own", ctx do
     {:ok, lv, _html} = live(ctx.conn, ~p"/depot/dividends?#{[portfolio: ctx.play.id]}")
-    assert lv |> element("#this-year .stat-value") |> render() =~ "7 €"
+    assert lv |> element("#received-so-far .stat-value") |> render() =~ "7 €"
 
     {:ok, lv, _html} = live(ctx.conn, ~p"/depot/dividends")
-    assert lv |> element("#this-year .stat-value") |> render() =~ "37 €"
+    assert lv |> element("#received-so-far .stat-value") |> render() =~ "37 €"
   end
 
   test "the portfolio menu keeps the tab and its filter", ctx do

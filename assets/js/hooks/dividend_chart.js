@@ -1,4 +1,4 @@
-import { MONTHS, chartHook, inkColor, formatEuros, reducedMotion, series, transparent } from "../charts.js"
+import { MONTHS, chartHook, cssColor, inkColor, formatEuros, reducedMotion, series, transparent } from "../charts.js"
 
 function niceAxis(peak) {
   if (peak <= 0) return { step: 1, max: 5 }
@@ -23,7 +23,7 @@ function euroTicks(step) {
   return (euros) => `${format.format(euros / scale)}${unit}`
 }
 
-function barOptions(el, { step, max, stacked = false, tooltip }) {
+function barOptions(el, { step, max, stacked = false, tooltip, plugins = {}, padding = { top: 6, bottom: 0 } }) {
   const [muted, grid] = [inkColor(el, 70), inkColor(el, 10)]
   const font = { family: getComputedStyle(el).fontFamily, size: 12 }
 
@@ -31,7 +31,7 @@ function barOptions(el, { step, max, stacked = false, tooltip }) {
     maintainAspectRatio: false,
     animation: reducedMotion() ? false : { duration: 300 },
     interaction: { mode: "index", intersect: false },
-    layout: { padding: { top: 6, bottom: 0 } },
+    layout: { padding },
     scales: {
       x: {
         stacked,
@@ -57,6 +57,7 @@ function barOptions(el, { step, max, stacked = false, tooltip }) {
           ...tooltip.callbacks,
         },
       },
+      ...plugins,
     },
   }
 }
@@ -91,36 +92,80 @@ export const DividendChart = chartHook("dividend-chart", ({ years }, el) => {
   }
 })
 
-export const UpcomingDividendChart = chartHook("upcoming-dividend-chart", ({ months }, el) => {
-  const now = series(el, "chart-1")
-  const compact = el.clientWidth < 360
-  const announced = months.map((month) => month.announced / 100)
-  const forecast = months.map((month) => month.forecast / 100)
-  const { step, max } = niceAxis(Math.max(0, ...announced.map((euros, i) => euros + forecast[i])))
-  const bar = { borderSkipped: "start", categoryPercentage: compact ? 0.8 : 0.7, barPercentage: 1 }
-  const top = { topLeft: 3, topRight: 3 }
+// A diagonal hatch in `color` on transparent ground, for the withholding tax.
+function hatch(color) {
+  const tile = document.createElement("canvas")
+  tile.width = tile.height = 6
+  const context = tile.getContext("2d")
+  context.strokeStyle = color
+  context.lineWidth = 1.5
+  context.beginPath()
+  context.moveTo(0, 6)
+  context.lineTo(6, 0)
+  context.stroke()
+  return context.createPattern(tile, "repeat")
+}
+
+// Vertical lines at a day of a month: where the Sparer-Pauschbetrag runs out and today. A label
+// stands right of its line unless it would reach the next line or the edge.
+const markers = {
+  id: "dividendMarkers",
+  afterDatasetsDraw(chart, _args, { lines = [], font }) {
+    const { ctx, chartArea, scales } = chart
+    const width = scales.x.width / scales.x.ticks.length
+    const xs = lines.map(({ month, fraction }) => scales.x.getPixelForTick(month) - width / 2 + fraction * width)
+
+    lines.forEach((line, i) => {
+      const x = xs[i]
+      const later = xs.filter((other, j) => j > i)
+      ctx.save()
+      ctx.strokeStyle = ctx.fillStyle = line.color
+      ctx.lineWidth = 1.5
+      ctx.setLineDash(line.dashed ? [4, 3] : [])
+      ctx.beginPath()
+      ctx.moveTo(x, chartArea.top - 4)
+      ctx.lineTo(x, chartArea.bottom)
+      ctx.stroke()
+      ctx.font = `600 12px ${font}`
+      const text = ctx.measureText(line.label).width
+      const limit = Math.min(chartArea.right, ...later.map((other) => other - 8))
+      const start = x + 4 + text <= limit ? x + 4 : Math.max(chartArea.left, x - 4 - text)
+      ctx.fillText(line.label, start, chartArea.top - 8)
+      ctx.restore()
+    })
+  },
+}
+
+// One year by month: received, announced and forecast stacked in series 1, the taxes on top.
+export const DividendYearChart = chartHook("dividend-year-chart", ({ months, lines, taxes }, el) => {
+  const one = series(el, "chart-1")
+  const eight = series(el, "chart-8")
+  const compact = el.clientWidth < 420
+  const euros = (key) => months.map((month) => month[key] / 100)
+  const parts = { received: euros("received"), announced: euros("announced"), forecast: euros("forecast"),
+    withholding: taxes ? euros("withholding") : months.map(() => 0),
+    abgeltung: taxes ? euros("abgeltung") : months.map(() => 0) }
+  const sums = months.map((_month, i) => Object.values(parts).reduce((sum, values) => sum + values[i], 0))
+  const { step, max } = niceAxis(Math.max(0, ...sums))
+  const bar = { borderSkipped: "start", categoryPercentage: compact ? 0.8 : 0.7, barPercentage: 1, borderWidth: 1 }
+  const font = getComputedStyle(el).fontFamily
 
   return {
     type: "bar",
+    plugins: [markers],
     data: {
-      labels: months.map(({ label, year }) => {
-        const text = compact ? label[0] : label
-        return year ? [text, compact ? `’${String(year).slice(2)}` : String(year)] : text
-      }),
+      labels: compact ? MONTHS.map((month) => month[0]) : MONTHS,
       datasets: [
-        { ...bar, label: "angekündigt", data: announced, backgroundColor: now.fill,
-          borderColor: now.line, borderWidth: 1,
-          borderRadius: ({ dataIndex }) => (forecast[dataIndex] > 0 ? 0 : top) },
-        {
-          ...bar,
-          label: "Prognose",
-          data: forecast,
-          // Matches the forecast key in dividends_live.ex (bg-chart-1-fill/35).
-          backgroundColor: transparent(el, "var(--color-chart-1-fill)", 0.35),
-          borderColor: now.line,
-          borderWidth: 1,
-          borderRadius: top,
-        },
+        { ...bar, label: "erhalten", data: parts.received, backgroundColor: one.fill, borderColor: one.line },
+        // Matches the keys in depot.css (.app-dividend-key-*).
+        { ...bar, label: "angekündigt", data: parts.announced,
+          backgroundColor: transparent(el, "var(--color-chart-1-fill)", 0.6), borderColor: one.line },
+        { ...bar, label: "Prognose", data: parts.forecast,
+          backgroundColor: transparent(el, "var(--color-chart-1-fill)", 0.15), borderColor: one.line },
+        { ...bar, label: "Quellensteuer", data: parts.withholding, backgroundColor: hatch(eight.line),
+          borderColor: eight.line },
+        { ...bar, label: "Abgeltungsteuer", data: parts.abgeltung,
+          backgroundColor: transparent(el, "var(--color-chart-8-fill)", 0.55), borderColor: eight.line },
       ],
     },
     options: barOptions(el, {
@@ -128,9 +173,12 @@ export const UpcomingDividendChart = chartHook("upcoming-dividend-chart", ({ mon
       max,
       stacked: true,
       tooltip: {
+        // A month without any amount has no items left, and so no title.
         filter: (item) => item.parsed.y > 0,
-        callbacks: { title: ([item]) => months[item.dataIndex].title },
+        callbacks: { title: (items) => (items.length ? months[items[0].dataIndex].title : "") },
       },
+      plugins: { dividendMarkers: { font, lines: lines.map((line) => ({ ...line, color: cssColor(el, line.color) })) } },
+      padding: { top: 22, bottom: 0 },
     }),
   }
 })

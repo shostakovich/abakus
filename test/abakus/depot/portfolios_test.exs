@@ -699,29 +699,38 @@ defmodule Abakus.Depot.PortfoliosTest do
       )
     end
 
-    test "gives the user's dividends received, per year, this year and last", ctx do
+    test "gives the user's dividends received, per year, and the year with the one before", ctx do
       security = security_fixture(quote_feed: :manual)
       dividend(ctx.scope, security, ~D[2026-03-01], 15, 5)
       dividend(ctx.scope, security, ~D[2025-07-01], 40, 10)
+      dividend(ctx.scope, security, ~D[2025-11-01], 9, 1)
       dividend(user_scope_fixture(), security, ~D[2026-04-01], 70, 0)
 
       result = Portfolios.dividends(ctx.scope, nil, @saturday)
 
       assert Enum.map(result.received, &{&1.date, &1.security.id, &1.gross, &1.net}) == [
                {~D[2026-03-01], security.id, money(20), money(15)},
+               {~D[2025-11-01], security.id, money(10), money(9)},
                {~D[2025-07-01], security.id, money(50), money(40)}
              ]
 
       assert Enum.map(result.years, &{&1.year, &1.gross, &1.net}) == [
                {2026, money(20), money(15)},
-               {2025, money(50), money(40)}
+               {2025, money(60), money(49)}
              ]
 
-      assert result.this_year == %{gross: money(20), net: money(15)}
-      assert result.last_year == %{gross: money(50), net: money(40)}
+      assert result.year.year == 2026
+      assert result.year.received == %{gross: money(20), net: money(15)}
+      assert result.year.taxes.all == money(5)
+      assert result.previous.all == %{gross: money(60), net: money(49)}
+      assert result.previous.to_date == %{gross: money(50), net: money(40)}
+      assert result.years_shown == {2025, 2027}
+
+      assert Portfolios.dividends(ctx.scope, nil, @saturday, 2025).year.received ==
+               %{gross: money(60), net: money(49)}
     end
 
-    test "gives the user's dividends expected and the value of their holdings", ctx do
+    test "gives the dividends expected, net after the Sparer-Pauschbetrag", ctx do
       security = security_fixture(quote_feed: :manual)
       price_fixture(security, @friday, price(100), :manual)
 
@@ -741,16 +750,23 @@ defmodule Abakus.Depot.PortfoliosTest do
 
       result = Portfolios.dividends(ctx.scope, nil, @saturday)
 
-      assert [%{pay_date: ~D[2026-10-20], shares: shares, gross: gross, net: net}] =
-               result.upcoming
+      assert [%{status: :announced, shares: shares, gross: gross, net: net}] =
+               Enum.reject(result.year.rows, &(&1.status == :received))
 
-      assert {shares, gross, net} == {shares(10), money(10), money(8)}
-      assert result.total == %{gross: money(10), net: money(8)}
-      assert hd(result.months).announced == %{gross: money(10), net: money(8)}
-      assert {result.value, result.purchase_value} == {money(1_000), money(900)}
+      assert {shares, gross, net} == {shares(10), money(10), money(10)}
+      assert result.next.pay_date == ~D[2026-10-20]
+      assert result.year.allowance.received == money(10)
+      assert result.year.allowance.expected == money(10)
+
+      {:ok, _setting} = Settings.update_taxes(ctx.scope, %{allowance: 0, church_tax: 0})
+      result = Portfolios.dividends(ctx.scope, nil, @saturday)
+
+      # Without a security type, the ratio of the dividend received beyond the allowance.
+      assert %{net: net, tax: %{estimated: true}} = result.next
+      assert net == money(8)
     end
 
-    test "gives one portfolio's dividends on its Verrechnungskonto and for its shares", ctx do
+    test "gives one portfolio's dividends with its part of the taxes", ctx do
       security = security_fixture(quote_feed: :manual)
       price_fixture(security, @friday, price(100), :manual)
       account = account_fixture(ctx.scope)
@@ -777,14 +793,66 @@ defmodule Abakus.Depot.PortfoliosTest do
 
       dividend(ctx.scope, security, ~D[2026-03-01], 24, 6)
       divvy_diary_dividend_fixture(security, nil, ~D[2026-10-20], 1)
+      {:ok, _setting} = Settings.update_taxes(ctx.scope, %{allowance: 1_000, church_tax: 0})
+
+      expected = fn portfolio_id ->
+        ctx.scope
+        |> Portfolios.dividends(portfolio_id, @saturday)
+        |> then(& &1.year.rows)
+        |> Enum.reject(&(&1.status == :received))
+      end
 
       result = Portfolios.dividends(ctx.scope, own.id, @saturday)
 
       assert result.portfolio.id == own.id
       assert Enum.map(result.received, & &1.net) == [money(8)]
-      assert [%{shares: shares, gross: gross}] = result.upcoming
+      assert [%{shares: shares, gross: gross}] = expected.(own.id)
       assert {shares, gross} == {shares(10), money(10)}
-      assert {result.value, result.purchase_value} == {money(1_000), money(900)}
+
+      # The portfolios' nets add up to the net of all.
+      assert [%{net: all}] = expected.(nil)
+      assert [%{net: own_net}] = expected.(own.id)
+      assert [%{net: other_net}] = expected.(other.id)
+      assert all == own_net + other_net
+      assert all < money(40)
+    end
+
+    test "pairs two dividends of one security on one day with their own taxes", ctx do
+      security = security_fixture(quote_feed: :manual)
+      price_fixture(security, @friday, price(100), :manual)
+      own = portfolio_fixture(ctx.scope, %{name: "Eigen"})
+      other = portfolio_fixture(ctx.scope, %{name: "Anders"})
+
+      for {portfolio, count} <- [{own, 10}, {other, 30}] do
+        transaction_fixture(ctx.scope, @friday,
+          type: :buy,
+          portfolio_id: portfolio.id,
+          security_id: security.id,
+          shares: shares(count),
+          amount: money(count * 90)
+        )
+      end
+
+      # The allowance ends within the first: the second is taxed in full.
+      divvy_diary_dividend_fixture(security, nil, ~D[2026-10-20], 1)
+      divvy_diary_dividend_fixture(security, nil, ~D[2026-10-20], 2)
+      {:ok, _setting} = Settings.update_taxes(ctx.scope, %{allowance: 1_000, church_tax: 0})
+
+      nets = fn portfolio_id ->
+        ctx.scope
+        |> Portfolios.dividends(portfolio_id, @saturday)
+        |> then(& &1.year.rows)
+        |> Enum.reject(&(&1.status == :received))
+        |> Enum.sort_by(& &1.gross)
+        |> Enum.map(& &1.net)
+      end
+
+      assert [first, second] = nets.(nil)
+      assert [own_first, own_second] = nets.(own.id)
+      assert [other_first, other_second] = nets.(other.id)
+      # Each portfolio's part is rounded to the cent.
+      assert_in_delta first, own_first + other_first, 1
+      assert_in_delta second, own_second + other_second, 1
     end
   end
 

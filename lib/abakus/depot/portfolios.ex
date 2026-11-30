@@ -14,6 +14,7 @@ defmodule Abakus.Depot.Portfolios do
     Costs,
     Distributions,
     Dividends,
+    DividendTax,
     Performance,
     Period,
     PriceChart,
@@ -481,58 +482,127 @@ defmodule Abakus.Depot.Portfolios do
   end
 
   @doc """
-  What the dividend screen shows on `today` for all portfolios, or for the one with `portfolio_id`
-  and its cash; amounts in euro cents:
+  What the dividend screen shows on `today` for all portfolios, or for the one with `portfolio_id`,
+  of `year` (today's without, the nearest there is to show outside `years_shown`); amounts in
+  euro cents:
 
   - `portfolios` and `portfolio`: as in `holdings/3`
   - `received`: every dividend booked, newest first, see `Dividends.received/2`
   - `years`: the dividends per month and year since the first, see `Dividends.by_year/2`
-  - `this_year` up to `today` and `last_year` in all, each as `gross` and `net`
-  - `upcoming`: the dividends announced or forecast for the coming months, see
-    `Dividends.upcoming/4`, with their `total` and per month in `months`, see
-    `Dividends.by_coming_month/2`
-  - `value` and `purchase_value` of the holdings shown today, for the yields
+  - `year`: the dividends of `year`, received and expected up to the end of next year, with their
+    taxes, see `Dividends.year/3`; its `allowance` is the user's across all portfolios
+  - `previous`: the `all` total of the year before and its total `to_date`, up to today's date a
+    year earlier
+  - `next`: the next dividend expected after today, nil without one
+  - `years_shown`: the first and the last year there is to show
+  - `taxes`: the user's Sparer-Pauschbetrag and church tax, see `Settings.taxes/1`
+
+  The taxes are those of all portfolios, see `DividendTax.apply/2`; a portfolio's expected
+  dividend takes its part of them by its gross.
   """
-  def dividends(%Scope{} = scope, portfolio_id, %Date{} = today) do
+  def dividends(%Scope{} = scope, portfolio_id, %Date{} = today, year \\ nil) do
     transactions = list_transactions(scope)
     stored = stored_dividends(transactions)
-
     market = load_market(transactions, today, dividends: stored)
 
     held = Valuation.holdings(transactions, today)
     portfolios = choosable_portfolios(scope, held)
     portfolio = Enum.find(portfolios, &(&1.id == portfolio_id))
+    taxes = Settings.taxes(scope)
+    until = Date.new!(today.year + 1, 12, 31)
+
+    all_received = Dividends.received(transactions, market)
+    first = first_dividend_year(all_received, today)
+    year = (year || today.year) |> max(first) |> min(today.year + 1)
+
+    timeline =
+      Dividends.timeline(
+        all_received,
+        Dividends.upcoming(transactions, stored, market, today, until: until)
+      )
+
+    taxed = DividendTax.apply(timeline, taxes)
+    # Without the allowance, estimated as with it: what it saves, not what the ratios learn.
+    without =
+      DividendTax.apply(timeline, %{taxes | allowance: 0}, ratios: DividendTax.ratios(taxed))
 
     received =
       transactions |> of_portfolio(portfolio, scope, transactions) |> Dividends.received(market)
 
-    upcoming =
-      Dividends.upcoming(transactions, stored, market, today,
-        received: received,
-        portfolio_id: portfolio && portfolio.id
-      )
+    {shown, shown_without} =
+      if portfolio do
+        expected =
+          Dividends.upcoming(transactions, stored, market, today,
+            until: until,
+            portfolio_id: portfolio.id
+          )
 
-    holdings =
-      held
-      |> Enum.filter(&(portfolio == nil or &1.portfolio_id == portfolio.id))
-      |> holding_rows(transactions, market, today)
+        ids = MapSet.new(received, & &1.id)
+        {of_portfolio_taxed(taxed, ids, expected), of_portfolio_taxed(without, ids, expected)}
+      else
+        {taxed, without}
+      end
 
-    last_year = Date.range(Date.new!(today.year - 1, 1, 1), Date.new!(today.year - 1, 12, 31))
+    previous = Dividends.year(shown, shown_without, year - 1)
+    a_year_ago = Date.shift(today, year: -1)
 
     %{
       portfolios: portfolios,
       portfolio: portfolio,
       received: received,
       years: Dividends.by_year(received, today),
-      this_year: Dividends.total(received, year_to_date(today)),
-      last_year: Dividends.total(received, last_year),
-      upcoming: upcoming,
-      total: Dividends.total(upcoming),
-      months: Dividends.by_coming_month(upcoming, today),
-      value: Enum.sum_by(holdings, & &1.value),
-      purchase_value: Enum.sum_by(holdings, & &1.purchase_value)
+      year:
+        shown
+        |> Dividends.year(shown_without, year)
+        |> Map.put(:allowance, Dividends.year(taxed, without, year).allowance),
+      previous: %{
+        all: previous.all,
+        to_date:
+          previous.rows
+          |> Enum.filter(&(not Date.after?(&1.pay_date, a_year_ago)))
+          |> Dividends.total()
+      },
+      next:
+        shown
+        |> Dividends.year(shown_without, today.year)
+        |> Map.fetch!(:rows)
+        |> Kernel.++(Dividends.year(shown, shown_without, today.year + 1).rows)
+        |> Enum.find(&(&1.status != :received and Date.after?(&1.pay_date, today))),
+      years_shown: {first, today.year + 1},
+      taxes: taxes
     }
   end
+
+  defp first_dividend_year([], today), do: today.year
+
+  defp first_dividend_year(received, _today),
+    do: received |> Enum.map(& &1.date.year) |> Enum.min()
+
+  # A portfolio's received dividends as taxed for all, and its expected ones with their part of
+  # the taxes of the same dividend for all portfolios, by gross. Both lists come by pay date and
+  # name, so dividends of one security on one day pair up in order.
+  defp of_portfolio_taxed(taxed, received_ids, expected) do
+    for_all = taxed |> Enum.reject(&(&1.status == :received)) |> Enum.group_by(&key/1)
+
+    {shares, _left} =
+      []
+      |> Dividends.timeline(expected)
+      |> Enum.map_reduce(for_all, fn dividend, left ->
+        case Map.get(left, key(dividend), []) do
+          [all | rest] ->
+            {[%{dividend | tax: DividendTax.part(all.tax, dividend.gross, all.gross)}],
+             Map.put(left, key(dividend), rest)}
+
+          [] ->
+            {[], left}
+        end
+      end)
+
+    Enum.filter(taxed, &(&1.status == :received and MapSet.member?(received_ids, &1.id))) ++
+      List.flatten(shares)
+  end
+
+  defp key(row), do: {row.security && row.security.id, row.pay_date, row.status}
 
   @doc """
   The dividends the overview expects after `today`, gross, see `Dividends.upcoming/4`:
