@@ -2,7 +2,7 @@ defmodule AbakusWeb.SettingsNav do
   @moduledoc """
   The settings hub: the sections the sidebar lists in its settings mode, grouped by area. Allgemein is everyone's,
   but Geräte only the budget owner's, who alone signs apps in; Kasse its participants'; Depot is everyone's, since
-  anyone may start a Depot there, with Belegeingang only once they have a portfolio. An `on_mount` hook assigns them
+  anyone may start a Depot there, with Belegeingang and Steuern only once they have a portfolio. An `on_mount` hook assigns them
   as `@settings_groups`.
   """
   use AbakusWeb, :verified_routes
@@ -64,7 +64,9 @@ defmodule AbakusWeb.SettingsNav do
     [
       entry(:depots, "Depots", "briefcase", ~p"/settings/depot/portfolios"),
       Areas.allowed?(scope, :depot) &&
-        entry(:receipt_intake, "Belegeingang", "file-text", ~p"/settings/depot/receipt-intake")
+        entry(:receipt_intake, "Belegeingang", "file-text", ~p"/settings/depot/receipt-intake"),
+      Areas.allowed?(scope, :depot) &&
+        entry(:taxes, "Steuern", "landmark", ~p"/settings/depot/taxes")
     ]
     |> Enum.filter(& &1)
   end

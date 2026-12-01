@@ -1,7 +1,7 @@
 defmodule AbakusWeb.Depot.SecurityDialog do
   @moduledoc """
   The edit dialog of a security, on the securities page and on its own page: where its prices
-  come from, its ISIN and whether it is retired, with what saving does (`SecurityChanges`) and what
+  come from, its ISIN, its type for the dividends' taxes and whether it is retired, with what saving does (`SecurityChanges`) and what
   arrived so far. A new ISIN is looked up at Yahoo in the background, to show whose it is.
 
   Saving or cancelling patches to `return_to`, deleting goes to `deleted_to` (patched to when it
@@ -12,6 +12,7 @@ defmodule AbakusWeb.Depot.SecurityDialog do
   use AbakusWeb, :live_component
 
   alias Abakus.Depot.{MarketData, Receipts, Securities}
+  alias Abakus.Depot.Securities.Security
   alias Abakus.{Format, LocalTime}
   alias AbakusWeb.Depot.Format, as: DepotFormat
   alias AbakusWeb.Depot.{NewSecurity, SecurityChanges, SecurityRow}
@@ -39,6 +40,7 @@ defmodule AbakusWeb.Depot.SecurityDialog do
     socket
     |> assign(assigns)
     |> assign(
+      types: types(),
       usage: usage,
       lookup: nil,
       isin_left: false,
@@ -160,6 +162,13 @@ defmodule AbakusWeb.Depot.SecurityDialog do
             phx-debounce="300"
             help={@symbol_help}
             help_tone={@symbol_tone}
+          />
+          <.input
+            field={@form[:type]}
+            type="select"
+            label="Wertpapierart"
+            options={@types}
+            help={type_help(@form[:type].value)}
           />
           <.input
             field={@form[:retired]}
@@ -307,6 +316,22 @@ defmodule AbakusWeb.Depot.SecurityDialog do
   end
 
   defp symbol_help(_security, nil), do: {nil, nil}
+
+  defp types do
+    [{"Unbekannt", ""}] ++
+      for {type, _percent} <- Security.types(),
+          do:
+            {"#{DepotFormat.security_type(type)} – #{DepotFormat.partial_exemption(type)}", type}
+  end
+
+  # The type is the security's, so it holds for everyone who has it.
+  defp type_help(type) when type in [nil, ""],
+    do:
+      "Für die Steuern auf Dividenden, für alle, die das Wertpapier haben. Bis die Art gesetzt " <>
+        "ist, schätzt Abakus sie aus erhaltenen Dividenden; Anleihe- und Geldmarkt‑ETFs sind sonstige Fonds."
+
+  defp type_help(_type),
+    do: "Für die Steuern auf Dividenden, für alle, die das Wertpapier haben."
 
   @impl true
   def handle_event("validate", %{"security" => params} = event, socket) do

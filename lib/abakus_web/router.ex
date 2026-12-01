@@ -164,6 +164,7 @@ defmodule AbakusWeb.Router do
       live "/devices", DevicesLive
       live "/depot/portfolios", Depot.PortfoliosLive
       live "/depot/receipt-intake", Depot.ReceiptIntakeLive
+      live "/depot/taxes", Depot.TaxSettingsLive
     end
   end
 

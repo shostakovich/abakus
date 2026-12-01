@@ -6,7 +6,7 @@ import { hooks as setzkastenHooks } from "phoenix-colocated/setzkasten"
 
 import { benchmarkChoice } from "./benchmark.js"
 import { BudgetLayout, CalculationToggle, initialBudgetFit } from "./hooks/budget.js"
-import { DividendChart, UpcomingDividendChart } from "./hooks/dividend_chart.js"
+import { DividendChart, DividendYearChart } from "./hooks/dividend_chart.js"
 import { NetWorthChart } from "./hooks/net_worth_chart.js"
 import { PasskeyLogin, PasskeyRegister } from "./hooks/passkey.js"
 import { PriceChart } from "./hooks/price_chart.js"
@@ -18,6 +18,7 @@ const appHooks = {
   BudgetLayout,
   CalculationToggle,
   DividendChart,
+  DividendYearChart,
   EditRow,
   LoadMore,
   NetWorthChart,
@@ -25,7 +26,6 @@ const appHooks = {
   PasskeyRegister,
   PriceChart,
   StickyBar,
-  UpcomingDividendChart,
 }
 
 window.addEventListener("abakus:toggle-memo", toggleMemo)

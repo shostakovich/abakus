@@ -1,10 +1,11 @@
 defmodule AbakusWeb.Depot.Format do
   @moduledoc """
   What only the Depot shows: prices and shares × 10⁸, currencies, fund sizes, TERs, portfolio
-  names and transaction types. Dates and other numbers are `Abakus.Format`'s, amounts in euros `Abakus.Money`'s.
+  names, transaction types and security types. Dates and other numbers are `Abakus.Format`'s, amounts in euros `Abakus.Money`'s.
   """
 
   alias Abakus.Depot.Portfolios.{Portfolio, Transaction}
+  alias Abakus.Depot.Securities.Security
   alias Abakus.Format
 
   @doc """
@@ -80,4 +81,25 @@ defmodule AbakusWeb.Depot.Format do
   @doc "A depot or account number by its last four digits, e.g. „…4471“."
   def masked(number),
     do: "…" <> (number |> Portfolio.digits() |> String.slice(-4, 4))
+
+  @security_types %{
+    share: "Aktie",
+    equity_fund: "Aktienfonds",
+    mixed_fund: "Mischfonds",
+    real_estate_fund: "Immobilienfonds",
+    foreign_real_estate_fund: "Auslands‑Immobilienfonds",
+    other_fund: "sonstiger Fonds"
+  }
+
+  @doc "A security type's German name, e.g. „Aktienfonds“; nil for an unknown one."
+  def security_type(nil), do: nil
+  def security_type(type), do: Map.fetch!(@security_types, type)
+
+  @doc "A security type's Teilfreistellung, e.g. „Teilfreistellung 30 %“ or „keine Teilfreistellung“."
+  def partial_exemption(type) do
+    case Security.partial_exemption(type) do
+      0 -> "keine Teilfreistellung"
+      percent -> "Teilfreistellung #{percent}\u00A0%"
+    end
+  end
 end

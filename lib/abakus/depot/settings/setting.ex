@@ -14,6 +14,10 @@ defmodule Abakus.Depot.Settings.Setting do
     field :paperless_tag, :string
     field :paperless_polled_at, :utc_datetime_usec
 
+    # The Sparer-Pauschbetrag in cents and the church tax in percent, see `Abakus.Depot.DividendTax`.
+    field :allowance, :integer, default: 100_000
+    field :church_tax, :integer, default: 0
+
     timestamps()
   end
 
@@ -24,6 +28,22 @@ defmodule Abakus.Depot.Settings.Setting do
     |> validate_change(:benchmark_id, fn :benchmark_id, id ->
       if security?.(id), do: [], else: [benchmark_id: "ist kein Wertpapier"]
     end)
+  end
+
+  @doc "The church tax rates in percent a user can pick: none, 8 % (Bavaria, Baden-Württemberg) or 9 %."
+  def church_taxes, do: [0, 8, 9]
+
+  @doc "A changeset for the Sparer-Pauschbetrag in cents and the church tax in percent."
+  def tax_changeset(setting, attrs) do
+    setting
+    |> cast(attrs, [:allowance, :church_tax])
+    |> validate_required([:allowance, :church_tax])
+    |> validate_number(:allowance,
+      greater_than_or_equal_to: 0,
+      less_than_or_equal_to: 1_000_000,
+      message: "bitte einen Betrag von 0 bis 10.000 €"
+    )
+    |> validate_inclusion(:church_tax, church_taxes())
   end
 
   @doc """

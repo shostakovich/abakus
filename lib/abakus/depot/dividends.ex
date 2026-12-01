@@ -1,8 +1,9 @@
 defmodule Abakus.Depot.Dividends do
   @moduledoc """
   The dividends a user received and those expected in the coming months, the expected ones
-  converted to euros at the latest rate. Interest does not count. Pure; amounts in euro cents,
-  shares and amounts per share × 10⁸.
+  converted to euros at the latest rate, and the year of both with the taxes of
+  `Abakus.Depot.DividendTax`. Interest does not count. Pure; amounts in euro cents, shares and
+  amounts per share × 10⁸.
   """
 
   alias Abakus.Depot.Distributions
@@ -14,8 +15,8 @@ defmodule Abakus.Depot.Dividends do
   @days_per_month 365.25 / 12
 
   @doc """
-  The dividends of `transactions`, newest first, each with its pay `date`, `security`, `shares`
-  (0 where none were booked), `gross`, `taxes`, `fees` and `net`.
+  The dividends of `transactions`, newest first, each with its transaction's `id`, pay `date`,
+  `security`, `shares` (0 where none were booked), `gross`, `taxes`, `fees` and `net`.
   """
   def received(transactions, %Market{} = market) do
     transactions
@@ -26,6 +27,7 @@ defmodule Abakus.Depot.Dividends do
 
   defp dividend(%Transaction{} = t, market) do
     %{
+      id: t.id,
       date: NaiveDateTime.to_date(t.date_time),
       security: Market.security(market, t.security_id),
       shares: t.shares || 0,
@@ -55,63 +57,41 @@ defmodule Abakus.Depot.Dividends do
     end
   end
 
-  def total(received, %Date.Range{} = range),
-    do: received |> Enum.filter(&(&1.date in range)) |> total()
-
   def total(dividends),
     do: %{gross: Enum.sum_by(dividends, & &1.gross), net: Enum.sum_by(dividends, & &1.net)}
 
   @doc """
-  The dividends expected after `today` up to the end of the eleventh month after today's, by pay
-  date, from the DivvyDiary dividends `stored`; `market` needs the rates up to `today`.
+  The dividends expected after `today` up to the end of the eleventh month after today's (or
+  `until`), by pay date, from the DivvyDiary dividends `stored`; `market` needs the rates up to
+  `today`.
 
   - `kind: :announced`: a stored dividend paid after today, for the shares held at the end of its
     ex date, or today's when that is still to come or unknown
-  - `kind: :forecast`: a stored dividend of the last 12 months one year later, for today's
-    shares, only after the month of the security's last stored one. A security whose dividends, on
-    at least three pay dates, all lie within the last year repeats those of its latest pay date in
-    its usual rhythm instead. Without stored dividends the user's own distributions stand in.
+  - `kind: :forecast`: a stored dividend up to today one year later, one of the last 12 months
+    also two years later, for today's shares, only after the month of the security's last stored
+    one. A security whose dividends, on at least three pay dates, all lie within the last year
+    repeats those of its latest pay date in its usual rhythm instead. Without stored dividends the
+    user's own distributions stand in.
 
-  Each has `security`, `ex_date` (may be nil), `pay_date`, `shares`, `per_share` in `currency`,
-  `gross` and `net`: the gross times the security's net-to-gross ratio of the last 12 months, or
-  the gross with `net_is_gross` set.
+  Each has `security`, `ex_date` (may be nil), `pay_date`, `shares`, `per_share` in `currency` and
+  `gross`.
 
-  Options: `received` (as `received/2` gives it) saves computing that; `portfolio_id` counts only
-  the shares of that portfolio.
+  Options: `until` the last pay date, at most the end of the year after today's; `portfolio_id`
+  counts only the shares of that portfolio.
   """
   def upcoming(transactions, stored, %Market{} = market, %Date{} = today, opts \\ []) do
     portfolio_id = opts[:portfolio_id]
     held = shares_by_security(transactions, today, portfolio_id)
     announced = Enum.filter(stored, &Date.after?(&1.pay_date, today))
-    received = opts[:received] || received_last_12_months(transactions, market, today)
-    ratios = net_ratios(received, today)
-    months = coming_months(today)
+    until = opts[:until] || today |> Date.shift(month: 11) |> Date.end_of_month()
+    range = Date.range(Date.add(today, 1), until)
 
     (announced(announced, transactions, held, today, portfolio_id) ++
        forecast(stored, transactions, held, today))
-    |> Enum.filter(&(&1.pay_date in months))
-    |> Enum.map(&with_amounts(&1, market, ratios, today))
+    |> Enum.filter(&(&1.pay_date in range))
+    |> Enum.map(&with_amounts(&1, market, today))
     |> Enum.sort_by(&{Date.to_gregorian_days(&1.pay_date), &1.security.name})
   end
-
-  @doc """
-  The `announced` and `forecast` totals of `upcoming` for today's month and the next eleven, each
-  `month` as its first day.
-  """
-  def by_coming_month(upcoming, %Date{} = today) do
-    first = Date.beginning_of_month(today)
-    by_month = Enum.group_by(upcoming, &Date.beginning_of_month(&1.pay_date))
-
-    for offset <- 0..11 do
-      month = Date.shift(first, month: offset)
-      dividends = Map.get(by_month, month, [])
-      {announced, forecast} = Enum.split_with(dividends, &(&1.kind == :announced))
-      %{month: month, announced: total(announced), forecast: total(forecast)}
-    end
-  end
-
-  defp coming_months(today),
-    do: Date.range(Date.add(today, 1), today |> Date.shift(month: 11) |> Date.end_of_month())
 
   defp last_12_months(today), do: Date.range(today |> Date.shift(year: -1) |> Date.add(1), today)
 
@@ -171,10 +151,15 @@ defmodule Abakus.Depot.Dividends do
 
       for paid <- known,
           paid.pay_date == latest,
-          months <- cadence..24//cadence,
+          months <- cadence..36//cadence,
           do: {paid, months}
     else
-      for paid <- known, not Date.after?(paid.pay_date, today), do: {paid, 12}
+      # Two years on only from the last 12 months: one from before would land on their one year on.
+      for paid <- known,
+          not Date.after?(paid.pay_date, today),
+          months <- [12, 24],
+          months == 12 or paid.pay_date in last_12_months(today),
+          do: {paid, months}
     end
   end
 
@@ -219,44 +204,100 @@ defmodule Abakus.Depot.Dividends do
     |> Map.reject(fn {_security_id, shares} -> shares <= 0 end)
   end
 
-  defp net_ratios(received, today) do
-    received
-    |> Enum.filter(&(&1.date in last_12_months(today) and &1.security != nil))
-    |> Enum.group_by(& &1.security.id)
-    |> Map.new(fn {security_id, dividends} ->
-      {security_id, {Enum.sum_by(dividends, & &1.net), Enum.sum_by(dividends, & &1.gross)}}
-    end)
-    |> Map.reject(fn {_security_id, {_net, gross}} -> gross <= 0 end)
-  end
-
-  defp received_last_12_months(transactions, market, today) do
-    transactions
-    |> Enum.filter(&(NaiveDateTime.to_date(&1.date_time) in last_12_months(today)))
-    |> received(market)
-  end
-
-  defp with_amounts(dividend, market, ratios, today) do
+  defp with_amounts(dividend, market, today) do
     in_currency = per_share_times_shares(dividend.per_share, dividend.shares)
-    gross = Market.to_euros(market, in_currency, dividend.currency, today)
-    ratio = ratios[dividend.security_id]
 
     dividend
     |> Map.delete(:security_id)
     |> Map.merge(%{
       security: Market.security(market, dividend.security_id),
-      gross: gross,
-      net: net(gross, ratio),
-      net_is_gross: ratio == nil
+      gross: Market.to_euros(market, in_currency, dividend.currency, today)
     })
   end
-
-  defp net(gross, nil), do: gross
-
-  defp net(gross, {net, ratio_gross}),
-    do: gross |> Decimal.mult(net) |> Decimal.div(ratio_gross) |> round_cents()
 
   defp per_share_times_shares(per_share, shares),
     do: per_share |> Decimal.mult(shares) |> Decimal.div(100_000_000_000_000) |> round_cents()
 
   defp round_cents(decimal), do: decimal |> Decimal.round(0, :half_even) |> Decimal.to_integer()
+
+  @doc """
+  The dividends `received` (as `received/2` gives them) and `expected` (as `upcoming/5`) as one
+  list for `Abakus.Depot.DividendTax.apply/2`, each with its `status` (`:received`, `:announced`
+  or `:forecast`), `pay_date`, `ex_date`, `security`, `shares`, `per_share`, `currency`, `gross`,
+  `taxes` and `fees` (nil while expected) and the `id` of a received one's transaction.
+  """
+  def timeline(received, expected) do
+    Enum.map(received, fn dividend ->
+      dividend
+      |> Map.delete(:date)
+      |> Map.merge(%{
+        status: :received,
+        pay_date: dividend.date,
+        ex_date: nil,
+        per_share: nil,
+        currency: nil
+      })
+    end) ++
+      Enum.map(expected, fn dividend ->
+        dividend
+        |> Map.delete(:kind)
+        |> Map.merge(%{status: dividend.kind, id: nil, taxes: nil, fees: nil, net: nil, tax: nil})
+      end)
+  end
+
+  @doc """
+  The dividends of `year` among `taxed` (`timeline/2` through `DividendTax.apply/2`), with the
+  allowance `taxed_without_allowance` saves: their `rows` by pay date, each with its `net` (as
+  booked or by rule); per `months` the `received`, `announced` and `forecast` totals and the
+  `withholding` and `abgeltung` taxes; the totals of `all`, `received` and `expected`; the `taxes`
+  (`withholding`, `abgeltung`, `all`) and the `allowance`: how much of it the `received` and
+  `expected` dividends use, the dividend that `exhausts` it (nil if none does), the taxes it
+  `saves`, whether a forecast uses it (`forecast_uses`) and whether a forecast counts at all
+  (`forecasts`).
+  """
+  def year(taxed, taxed_without_allowance, year) do
+    rows = for row <- taxed, row.pay_date.year == year, do: with_net(row)
+    {received, expected} = Enum.split_with(rows, &(&1.status == :received))
+    without = Enum.filter(taxed_without_allowance, &(&1.pay_date.year == year))
+    by_month = Enum.group_by(rows, & &1.pay_date.month)
+
+    %{
+      year: year,
+      rows: rows,
+      months:
+        for month <- 1..12 do
+          dividends = Map.get(by_month, month, [])
+          by_status = Enum.group_by(dividends, & &1.status)
+
+          %{
+            received: total(Map.get(by_status, :received, [])),
+            announced: total(Map.get(by_status, :announced, [])),
+            forecast: total(Map.get(by_status, :forecast, [])),
+            withholding: Enum.sum_by(dividends, & &1.tax.withholding),
+            abgeltung: Enum.sum_by(dividends, & &1.tax.abgeltung)
+          }
+        end,
+      all: total(rows),
+      received: total(received),
+      expected: total(expected),
+      taxes: taxes(rows),
+      allowance: %{
+        received: Enum.sum_by(received, & &1.tax.allowance),
+        expected: Enum.sum_by(expected, & &1.tax.allowance),
+        exhausts: Enum.find(rows, & &1.tax.exhausts),
+        forecast_uses: Enum.any?(expected, &(&1.status == :forecast and &1.tax.allowance > 0)),
+        forecasts: Enum.any?(rows, &(&1.status == :forecast)),
+        saves: Enum.sum_by(without, & &1.tax.by_rule) - Enum.sum_by(rows, & &1.tax.by_rule)
+      }
+    }
+  end
+
+  defp with_net(%{net: nil} = row), do: %{row | net: row.tax.net}
+  defp with_net(row), do: row
+
+  defp taxes(rows) do
+    withholding = Enum.sum_by(rows, & &1.tax.withholding)
+    abgeltung = Enum.sum_by(rows, & &1.tax.abgeltung)
+    %{withholding: withholding, abgeltung: abgeltung, all: withholding + abgeltung}
+  end
 end

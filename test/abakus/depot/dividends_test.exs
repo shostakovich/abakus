@@ -37,6 +37,7 @@ defmodule Abakus.Depot.DividendsTest do
 
       assert Dividends.received([older, newer], @market) == [
                %{
+                 id: newer.id,
                  date: ~D[2026-09-30],
                  security: @fund,
                  shares: shares(10),
@@ -46,6 +47,7 @@ defmodule Abakus.Depot.DividendsTest do
                  net: money(15)
                },
                %{
+                 id: older.id,
                  date: ~D[2026-03-31],
                  security: @fund,
                  shares: shares(10),
@@ -121,24 +123,6 @@ defmodule Abakus.Depot.DividendsTest do
 
     test "is empty without dividends" do
       assert Dividends.by_year([], ~D[2026-10-10]) == []
-    end
-  end
-
-  describe "total/2" do
-    test "adds up gross and net of the dividends paid in the range" do
-      received =
-        Dividends.received(
-          [
-            dividend(~D[2025-12-31], 3),
-            dividend(~D[2026-01-01], 8, units: [unit(:tax, 2)]),
-            dividend(~D[2026-10-10], 5),
-            dividend(~D[2026-10-11], 7)
-          ],
-          @market
-        )
-
-      assert Dividends.total(received, Date.range(~D[2026-01-01], ~D[2026-10-10])) ==
-               %{gross: money(15), net: money(13)}
     end
   end
 
@@ -427,57 +411,33 @@ defmodule Abakus.Depot.DividendsTest do
       assert upcoming(transactions, [stored(~D[2023-05-20], ~D[2023-06-01], 1)]) == []
     end
 
-    test "estimates net from the security's dividends of the last 12 months" do
-      transactions = [
-        buy(~D[2025-01-05], 100),
-        dividend(~D[2025-10-10], 1000, units: [unit(:tax, 1000)]),
-        dividend(~D[2025-11-01], 163, units: [unit(:tax, 37)])
-      ]
+    test "reaches up to `until`, two years on only from the dividends of the last 12 months" do
+      stored =
+        for year <- 2024..2026,
+            month <- [3, 6, 9, 12],
+            Date.new!(year, month, 15) |> Date.before?(@today),
+            do: stored(Date.new!(year, month, 1), Date.new!(year, month, 15), year - 2023)
 
-      assert [%{gross: gross, net: net, net_is_gross: false}] =
-               upcoming(transactions, [stored(~D[2026-10-30], ~D[2026-11-10], 1)])
+      dividends =
+        Dividends.upcoming([buy(~D[2024-01-05], 100)], stored, @market, @today,
+          until: ~D[2027-12-31]
+        )
 
-      assert {gross, net} == {money(100), money(81.5)}
+      # December 2025 one and two years on; the rest of the last 12 months one year on.
+      assert Enum.map(dividends, &{&1.pay_date, &1.gross}) == [
+               {~D[2026-12-15], money(200)},
+               {~D[2027-03-15], money(300)},
+               {~D[2027-06-15], money(300)},
+               {~D[2027-09-15], money(300)},
+               {~D[2027-12-15], money(200)}
+             ]
     end
 
-    test "estimates net from the dividends received where they are at hand" do
-      transactions = [
-        buy(~D[2025-01-05], 100),
-        dividend(~D[2025-11-01], 163, units: [unit(:tax, 37)])
-      ]
-
-      received = Dividends.received(transactions, @market)
-      stored = [stored(~D[2026-10-30], ~D[2026-11-10], 1)]
-
-      assert Dividends.upcoming(transactions, stored, @market, @today, received: received) ==
-               upcoming(transactions, stored)
-
-      assert [%{net: net}] =
-               Dividends.upcoming(transactions, stored, @market, @today, received: [])
-
-      assert net == money(100)
-    end
-
-    test "a dividend booked without a security counts for no security's net" do
-      transactions = [
-        buy(~D[2025-01-05], 100),
-        dividend(~D[2026-09-01], 7, security_id: nil, shares: nil, units: [unit(:tax, 7)]),
-        dividend(~D[2025-11-01], 163, units: [unit(:tax, 37)])
-      ]
-
-      assert [%{gross: gross, net: net, net_is_gross: false}] =
-               upcoming(transactions, [stored(~D[2026-10-30], ~D[2026-11-10], 1)])
-
-      assert {gross, net} == {money(100), money(81.5)}
-    end
-
-    test "stays gross without dividends booked in the last 12 months, and says so" do
+    test "gives gross only; the taxes come from DividendTax" do
       transactions = [buy(~D[2025-01-05], 100), dividend(~D[2025-10-10], 50)]
 
-      assert [%{gross: gross, net: net, net_is_gross: true}] =
-               upcoming(transactions, [stored(~D[2026-10-30], ~D[2026-11-10], 1)])
-
-      assert gross == net
+      assert [dividend] = upcoming(transactions, [stored(~D[2026-10-30], ~D[2026-11-10], 1)])
+      refute Map.has_key?(dividend, :net)
     end
 
     test "converts at the latest ECB rate" do
@@ -508,25 +468,33 @@ defmodule Abakus.Depot.DividendsTest do
     end
   end
 
-  describe "by_coming_month/2" do
-    test "adds up announced and forecast dividends for this month and the next eleven" do
-      upcoming = [
-        %{kind: :announced, pay_date: ~D[2026-10-20], gross: 100, net: 80},
-        %{kind: :forecast, pay_date: ~D[2026-10-30], gross: 50, net: 40},
-        %{kind: :forecast, pay_date: ~D[2027-09-30], gross: 10, net: 10}
-      ]
+  describe "year/3" do
+    defp taxed(status, date, gross, allowance),
+      do: %{
+        status: status,
+        pay_date: date,
+        gross: gross,
+        net: nil,
+        security: nil,
+        tax: %{
+          allowance: allowance,
+          withholding: 0,
+          abgeltung: 0,
+          by_rule: 0,
+          net: gross,
+          exhausts: false
+        }
+      }
 
-      assert [october | _] = months = Dividends.by_coming_month(upcoming, @today)
-      assert length(months) == 12
+    test "says whether a forecast uses the allowance and whether one counts at all" do
+      year = Dividends.year([taxed(:forecast, ~D[2026-12-01], 100, 0)], [], 2026)
+      assert %{forecast_uses: false, forecasts: true} = year.allowance
 
-      assert october == %{
-               month: ~D[2026-10-01],
-               announced: %{gross: 100, net: 80},
-               forecast: %{gross: 50, net: 40}
-             }
+      year = Dividends.year([taxed(:forecast, ~D[2026-12-01], 100, 50)], [], 2026)
+      assert year.allowance.forecast_uses
 
-      assert %{month: ~D[2027-09-01], forecast: %{gross: 10}, announced: %{gross: 0}} =
-               List.last(months)
+      year = Dividends.year([taxed(:announced, ~D[2026-12-01], 100, 50)], [], 2026)
+      assert %{forecast_uses: false, forecasts: false} = year.allowance
     end
   end
 end

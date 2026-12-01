@@ -548,6 +548,16 @@ defmodule AbakusWeb.Depot.SecuritiesLiveTest do
       assert has_element?(lv, "#securities-retired[data-folded] #security-#{security.id}")
     end
 
+    test "sets the type the dividends' taxes follow", %{conn: conn} do
+      security = checked([])
+      lv = edit(conn, security)
+
+      assert has_element?(lv, "#security-form", "für alle, die das Wertpapier haben")
+      lv |> form("#security-form", security: %{type: "equity_fund"}) |> render_submit()
+
+      assert Repo.reload!(security).type == :equity_fund
+    end
+
     test "asks before retiring a security still held, then keeps it", %{
       conn: conn,
       scope: scope,

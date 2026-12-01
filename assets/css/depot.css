@@ -79,3 +79,14 @@
   }
 }
 @media (max-width: 39.99rem) { .app-receipt-lines { white-space: pre-wrap; overflow-wrap: anywhere; } }
+
+/* The keys of the dividend year's chart, as its datasets draw them (dividend_chart.js). */
+.app-dividend-key { width: .625rem; height: .625rem; border-radius: .15rem; border: 1px solid var(--color-chart-1); }
+.app-dividend-key-received { background: var(--color-chart-1-fill); }
+.app-dividend-key-announced { background: color-mix(in oklab, var(--color-chart-1-fill) 60%, transparent); }
+.app-dividend-key-forecast { background: color-mix(in oklab, var(--color-chart-1-fill) 15%, transparent); }
+.app-dividend-key-withholding {
+  border-color: var(--color-chart-8);
+  background: repeating-linear-gradient(135deg, var(--color-chart-8) 0 1.5px, transparent 1.5px 4px);
+}
+.app-dividend-key-abgeltung { border-color: var(--color-chart-8); background: color-mix(in oklab, var(--color-chart-8-fill) 55%, transparent); }

@@ -404,6 +404,11 @@ move everyone's Vermögen. A retired one fetches nothing; only one nobody has bo
 UI "Wertpapier", retired "ausgemustert".
 _Avoid_: Asset, instrument, position
 
+**Security type**:
+What a security is for German tax: a share, or an equity, mixed, real-estate, foreign real-estate or other fund,
+which sets its Teilfreistellung (0, 30, 15, 60, 80 or 0 %); preset to share when DivvyDiary lists it as one, else
+unknown until a user sets it. Code: `Security.type`. UI "Wertpapierart", "Unbekannt".
+
 **Portfolio**:
 A securities account at a bank; it holds shares of securities. UI "Depot".
 _Avoid_: Securities account; Depot in code (that is the code area)
@@ -458,10 +463,28 @@ What the user's money would be worth in the benchmark: it starts with the net wo
 every deposit, removal or delivery buys or sells benchmark shares that day. UI "Schattendepot".
 
 **Dividend**:
-What a user receives or will receive for their shares of a security on a pay date: booked, announced by DivvyDiary,
-or a forecast from the last 12 months' distributions (with less than a year of them, the latest repeated in its
-usual rhythm); its net is the gross minus taxes and fees. UI "Dividende", "angekündigt", "Prognose", "Netto".
-_Avoid_: Payment
+What a user receives or will receive for their shares of a security on a pay date: received (booked), announced by
+DivvyDiary, or a forecast from the last 12 months' distributions (with less than a year of them, the latest
+repeated in its usual rhythm), up to the end of next year; expected means announced or forecast. A received
+dividend's net is the gross minus its booked taxes and fees, an expected one's the gross minus its dividend tax.
+UI "Dividende", "erhalten", "angekündigt", "Prognose", "erwartet", "Netto".
+_Avoid_: Payment, gebucht (for the status)
+
+**Sparer-Pauschbetrag**:
+The capital income a user may receive tax-free per calendar year, kept in their Depot settings with their church
+tax rate (1.000 € by default, 2.000 € for a joint assessment; before 2023 it counts 80.1 %, as the allowance was
+801 € then); a year's dividends use it up in pay-date order, a
+received one by the same rules as an expected one, across all their portfolios. Interest, sales gains and the
+Vorabpauschale do not count against it here (ADR 0032). UI "Sparer‑Pauschbetrag", "frei", "aufgebraucht".
+_Avoid_: Freibetrag, Freistellungsauftrag (the bank's order, not the amount)
+
+**Dividend tax**:
+What an expected dividend costs in tax by rule (ADR 0032): withholding tax by the ISIN's country; Kapitalertragsteuer
+25 % with Soli 5.5 % and church tax on the gross after Teilfreistellung beyond the Sparer-Pauschbetrag, minus the
+creditable withholding (up to 15 %), which waits in the year's Quellensteuertopf while the allowance covers it.
+Without a security type or a country rate, the security's net-to-gross ratio of received dividends beyond the
+allowance stands in, 26.375 % without one. Code: `Abakus.Depot.DividendTax`. UI "Quellensteuer",
+"Abgeltungsteuer", "geschätzt".
 
 **Depot transaction**:
 One business event, such as a purchase, a dividend or a transfer, with a portfolio side, an account side or both

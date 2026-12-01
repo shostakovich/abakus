@@ -418,6 +418,16 @@ defmodule Abakus.Depot.SecuritiesTest do
   end
 
   describe "compositions" do
+    test "preset_share_type/2 sets a share's unknown type, never one a user set" do
+      security = security_fixture()
+
+      assert Securities.preset_share_type(security, true).type == :share
+      assert Securities.preset_share_type(security, false).type == nil
+
+      fund = %{security | type: :equity_fund}
+      assert Securities.preset_share_type(fund, true).type == :equity_fund
+    end
+
     test "replace_composition/3 stores one per security, and list_compositions/1 finds them" do
       [world, em, other] = for isin <- ~w(A B C), do: security_fixture(isin: isin)
       now = ~U[2026-10-09 16:00:00.000000Z]

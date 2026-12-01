@@ -234,6 +234,7 @@ defmodule Abakus.Depot.MarketData do
 
           current
           |> Securities.store_ter_and_fund_size(symbol.ter, symbol.fund_size)
+          |> Securities.preset_share_type(Map.get(symbol, :share?, false))
           |> Securities.record_divvy_diary_error(nil)
         end)
 
