@@ -32,7 +32,8 @@ defmodule Abakus.MixProject do
       {:phoenix_html, "~> 4.1"},
       {:phoenix_live_view, "~> 1.2.0"},
       {:phoenix_ecto, "~> 4.6"},
-      {:ecto_sql, "~> 3.13"},
+      # 3.15.0 rejects the :collate and :check column options of ecto_sqlite3
+      {:ecto_sql, "~> 3.14.0"},
       {:ecto_sqlite3, "~> 0.22"},
       {:bandit, "~> 1.5"},
       {:swoosh, "~> 1.16"},

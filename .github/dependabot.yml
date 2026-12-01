@@ -12,6 +12,10 @@ updates:
         patterns: ["*"]
         exclude-patterns: ["setzkasten"]
         update-types: [minor, patch]
+    ignore:
+      # Rejects the :collate and :check column options of ecto_sqlite3
+      - dependency-name: ecto_sql
+        versions: ["3.15.0"]
   - package-ecosystem: github-actions
     directory: "/"
     schedule:
