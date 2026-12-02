@@ -8,7 +8,8 @@ defmodule Abakus.Repo.Migrations.DropScheduledTransactionsDaysCheck do
 
   @table "scheduled_transactions"
   @column ~s|"second_day" INTEGER|
-  @check ~r/ CONSTRAINT scheduled_transactions_days_check CHECK \(CASE .*? END\s*\)/s
+  # ecto_sqlite3 quotes constraint names from 0.26 on
+  @check ~r/ CONSTRAINT "?scheduled_transactions_days_check"? CHECK \(CASE .*? END\s*\)/s
 
   @days """
    CONSTRAINT scheduled_transactions_days_check CHECK (CASE WHEN frequency = 'twice_a_month'
