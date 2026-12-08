@@ -44,7 +44,7 @@ defmodule Abakus.MixProject do
       # daisyUI's plugin for Tailwind, which Setzkasten builds on; only its bundle is fetched.
       {:daisyui,
        github: "saadeghi/daisyui",
-       tag: "v5.8.2",
+       tag: "v5.8.3",
        sparse: "packages/bundle",
        app: false,
        compile: false,
