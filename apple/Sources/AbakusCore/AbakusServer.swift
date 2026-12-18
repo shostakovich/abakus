@@ -55,10 +55,27 @@ public struct SyncAnswer: Hashable, Sendable, Decodable {
     public var more: Bool
     /// The ECB rates after the last day the device holds, by currency and ISO day, as decimal text.
     public var ecbRates: [String: [String: String]]?
+    /// Who the device is now; nil from a server that does not say.
+    public var identity: SyncIdentity?
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cursor = try container.decode(Int.self, forKey: .cursor)
+        messages = try container.decode([SyncMessage].self, forKey: .messages)
+        more = try container.decode(Bool.self, forKey: .more)
+        ecbRates = try container.decodeIfPresent([String: [String: String]].self, forKey: .ecbRates)
+        identity = try container.decodeIfPresent(Bool.self, forKey: .budgetOwner).map { owns in
+            SyncIdentity(
+                participantId: try container.decodeIfPresent(String.self, forKey: .participantId)?.lowercased(),
+                ownsBudget: owns)
+        }
+    }
 
     private enum CodingKeys: String, CodingKey {
         case cursor, messages, more
         case ecbRates = "ecb_rates"
+        case participantId = "participant_id"
+        case budgetOwner = "budget_owner"
     }
 }
 

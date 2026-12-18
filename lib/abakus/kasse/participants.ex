@@ -47,6 +47,28 @@ defmodule Abakus.Kasse.Participants do
 
   def for_user(_user), do: nil
 
+  @doc """
+  Subscribes to `{:participant_archived, user_id}`, sent once a device's messages archived the user's person: the
+  web's pages of that user end, as when the web archives them.
+  """
+  def subscribe_archived(user_id) when is_integer(user_id),
+    do: Phoenix.PubSub.subscribe(Abakus.PubSub, archived_topic(user_id))
+
+  @doc "Tells the subscribers of the users that their person was archived."
+  def broadcast_archived(user_ids) do
+    for user_id <- user_ids,
+        do:
+          Phoenix.PubSub.broadcast(
+            Abakus.PubSub,
+            archived_topic(user_id),
+            {:participant_archived, user_id}
+          )
+
+    :ok
+  end
+
+  defp archived_topic(user_id), do: "kasse:participant_archived:#{user_id}"
+
   @doc "A changeset for the name form."
   def change_participant(%Participant{} = participant, attrs \\ %{}),
     do: Participant.changeset(participant, attrs)

@@ -1,9 +1,9 @@
 defmodule AbakusWeb.DevicesLive do
-  @moduledoc "Geräte: the apps the budget owner signed in, each signed out through the confirm dialog."
+  @moduledoc "Geräte: the apps the user signed in, each signed out through the confirm dialog."
   use AbakusWeb, :live_view
 
   alias Abakus.{Devices, Format}
-  alias Abakus.Users.Scope
+  alias AbakusWeb.SettingsNav
 
   @impl true
   def render(assigns) do
@@ -52,7 +52,7 @@ defmodule AbakusWeb.DevicesLive do
 
   @impl true
   def mount(_params, _session, socket) do
-    if !Scope.budget_owner?(socket.assigns.current_scope), do: raise(AbakusWeb.NotFoundError)
+    if !SettingsNav.devices?(socket.assigns.current_scope), do: raise(AbakusWeb.NotFoundError)
     {:ok, socket |> assign(:page_title, "Geräte") |> assign_devices()}
   end
 

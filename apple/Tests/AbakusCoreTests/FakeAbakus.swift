@@ -159,8 +159,12 @@ final class FakeAbakus: HTTPTransport, @unchecked Sendable {
             }
         }
         let pulled = pulled(after: push.cursor, for: device)
+        let identity = lock.withLock { self.identity }
         return try json(
-            200, Answer(cursor: pulled.cursor, messages: pulled.messages, more: pulled.more, ecbRates: rates))
+            200,
+            Answer(
+                cursor: pulled.cursor, messages: pulled.messages, more: pulled.more, ecbRates: rates,
+                participantId: identity?.participantId, budgetOwner: identity?.ownsBudget))
     }
 
     private func ecbRates(after day: String?) -> [String: [String: String]] {
@@ -247,10 +251,14 @@ final class FakeAbakus: HTTPTransport, @unchecked Sendable {
         var messages: [SyncMessage]
         var more: Bool
         var ecbRates: [String: [String: String]]
+        var participantId: String?
+        var budgetOwner: Bool?
 
         private enum CodingKeys: String, CodingKey {
             case cursor, messages, more
             case ecbRates = "ecb_rates"
+            case participantId = "participant_id"
+            case budgetOwner = "budget_owner"
         }
     }
 }

@@ -591,9 +591,13 @@ public final class BudgetDatabase {
             ])
     }
 
-    /// An update made the device hold tables whose messages it skipped.
+    /// An update made the device hold tables whose messages it skipped, or who it is changed what it may hold.
     public var isSnapshotDue: Bool {
         get throws { try state("snapshot_due")?.integer == 1 }
+    }
+
+    public func markSnapshotDue() throws {
+        try sqlite.run("UPDATE sync_state SET snapshot_due = 1")
     }
 
     private func state(_ column: String) throws -> SQLite.Value? {

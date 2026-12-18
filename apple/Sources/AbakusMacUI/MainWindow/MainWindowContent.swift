@@ -25,6 +25,8 @@ public struct MainWindowContent: View {
     public var body: some View {
         if model.showsSignIn, let syncSettings = model.syncSettings {
             SignInView(model: syncSettings)
+        } else if model.holdsNoArea, let syncSettings = model.syncSettings {
+            NoAreaView(model: syncSettings)
         } else {
             budgetWindow
         }

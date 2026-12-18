@@ -242,6 +242,38 @@ private var hasKeychain: Bool {
 
         #expect(store.identity == SyncIdentity(participantId: nil, ownsBudget: true))
         #expect(try BudgetStore.open(#require(store.database)).identity == store.identity)
+        #expect(try store.database?.isSnapshotDue == true)
+        #expect(await sync.syncOnce() == .synced(quiet: true))
+        #expect(try store.database?.isSnapshotDue == false)
+    }
+
+    @Test func anArchivedParticipantsDeviceDropsTheKasseAndGetsItBackWhenBroughtBackAlsoThroughARefresh() async throws {
+        let participant = SyncIdentity(participantId: Self.anna, ownsBudget: false)
+        let kasse = [
+            "kasse_participants": [SyncSnapshot.Row(id: Self.anna, fields: ["name": .text("Anna")])],
+            "kasse_expenses": [expense("e1", "Wochenmarkt", "2026-11-02", cents: 3001)],
+        ]
+        server.identity = participant
+        server.snapshot.tables.merge(kasse) { $1 }
+        let (store, sync) = try await signedIn()
+        #expect(store.kasse.expenses.map(\.title) == ["Wochenmarkt"])
+
+        server.identity = SyncIdentity(participantId: nil, ownsBudget: false)
+        for table in kasse.keys { server.snapshot.tables[table] = [] }
+        #expect(await sync.syncOnce() == .synced(quiet: false))
+        #expect(store.identity == server.identity)
+        #expect(try store.database?.isSnapshotDue == true)
+        #expect(await sync.syncOnce() == .synced(quiet: true))
+        #expect(store.kasse.expenses.isEmpty)
+        #expect(try store.database?.isSnapshotDue == false)
+
+        server.identity = participant
+        server.snapshot.tables.merge(kasse) { $1 }
+        server.expireAccessTokens()
+        #expect(await sync.syncOnce() == .synced(quiet: true))
+        #expect(store.identity == participant)
+        #expect(await sync.syncOnce() == .synced(quiet: true))
+        #expect(store.kasse.expenses.map(\.title) == ["Wochenmarkt"])
     }
 
     @Test func whatOthersChangeInTheKasseArrivesWithTheNextSync() async throws {

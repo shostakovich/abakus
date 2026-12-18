@@ -7,7 +7,7 @@ defmodule Abakus.SyncTest do
   alias Abakus.Categories.Category
   alias Abakus.Ledger.{Payee, Scheduled, ScheduledTransaction, Subtransaction, Transaction}
   alias Abakus.Sync.{FieldClock, Message, Tables}
-  alias Abakus.Users.Scope
+  alias Abakus.Users.{Scope, User}
 
   @mac "2026-11-02T10:05:00.000Z-0000-mac"
 
@@ -259,8 +259,13 @@ defmodule Abakus.SyncTest do
                Enum.sort(Enum.map(Tables.schemas(), &Tables.table/1))
     end
 
-    test "has Ready to Assign and its group for an owner who never opened the budget" do
-      scope = Scope.for_user(UsersFixtures.user_fixture())
+    test "has Ready to Assign and its group for an owner who never opened the budget, nothing for another user" do
+      other = UsersFixtures.user_fixture()
+      assert Enum.all?(Sync.snapshot(Scope.for_user(other)).tables, &(elem(&1, 1) == []))
+      refute Repo.exists?(from c in Category, where: c.user_id == ^other.id)
+
+      Repo.update_all(User, set: [budget_owner: false])
+      scope = Scope.for_user(Repo.update!(Ecto.Changeset.change(other, budget_owner: true)))
 
       snapshot = Sync.snapshot(scope)
 

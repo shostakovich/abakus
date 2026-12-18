@@ -112,7 +112,7 @@ public final class BudgetStore: BudgetStoring {
 
     /// Runs after a save that made messages, so they go out.
     @ObservationIgnored public var onChange: () -> Void = {}
-    /// Runs after received messages or an adopted snapshot changed the budget.
+    /// Runs after received messages or an adopted snapshot changed the budget, or the device learnt who it is now.
     @ObservationIgnored public var onReceive: () -> Void = {}
 
     public func perform(_ command: BudgetCommand) throws {
@@ -195,9 +195,14 @@ public final class BudgetStore: BudgetStoring {
         pulled()
     }
 
+    /// Who the device is decides what it may hold and show: a change loads a fresh snapshot with the next sync, as
+    /// after an archive or a return, and the screens follow.
     public func identify(_ identity: SyncIdentity) throws {
+        guard identity != self.identity else { return }
         try database?.setIdentity(identity)
+        try database?.markSnapshotDue()
         self.identity = identity
+        onReceive()
     }
 
     public func signOut() throws {

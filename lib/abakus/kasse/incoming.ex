@@ -15,12 +15,13 @@ defmodule Abakus.Kasse.Incoming do
   (`Abakus.Kasse.Categories.merge/2`) and points what the messages pointed at a merged category at the live one of
   its name; writes the budget link's transactions of the changed expenses, and of those whose budget account of a
   reimbursement changed, with the budget owner's scope, reconciled ones too; and, once committed, tells the web's
-  open pages and catches up the recurring expenses that are due.
+  open pages, ends those of the users whose person the messages archived, and catches up the recurring expenses that
+  are due.
   """
 
   import Ecto.Query
 
-  alias Abakus.Kasse.{Activities, BudgetLink, Categories, Expenses}
+  alias Abakus.Kasse.{Activities, BudgetLink, Categories, Expenses, Participants}
   alias Abakus.Kasse.Activities.Activity
   alias Abakus.Kasse.BudgetLink.ReimbursementAccount
   alias Abakus.Kasse.Categories.Category
@@ -369,8 +370,23 @@ defmodule Abakus.Kasse.Incoming do
   defp after_commit(applied, ids) do
     Repo.after_commit({__MODULE__, :expenses}, fn -> Expenses.broadcast(ids) end)
 
+    users = archived_users(applied)
+    Repo.after_commit({__MODULE__, :archived}, fn -> Participants.broadcast_archived(users) end)
+
     if Enum.any?(applied, &(&1.schema == RecurringExpense)),
       do: Repo.after_commit({__MODULE__, :recurring}, &Job.run/0)
+  end
+
+  defp archived_users(applied) do
+    ids =
+      for %{schema: Participant, field: :archived_at, decoded: %DateTime{}, row_id: id} <- applied,
+          do: id
+
+    Repo.all(
+      from p in Participant,
+        where: p.id in ^ids and not is_nil(p.archived_at) and not is_nil(p.user_id),
+        select: p.user_id
+    )
   end
 
   defp in_chunks(values, query), do: values |> Enum.chunk_every(1000) |> Enum.flat_map(query)

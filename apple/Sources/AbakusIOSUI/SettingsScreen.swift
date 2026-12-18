@@ -13,6 +13,8 @@
         let model: SyncSettingsModel?
         /// The Kasse's pages, on a device that holds the Kasse.
         var kasse: KasseSettingsModels?
+        /// The budget's, on a device that holds Finanzen.
+        var budget = true
 
         var body: some View {
             Form {
@@ -57,9 +59,11 @@
                         }
                     }
                 }
-                Section("Budget") {
-                    NavigationLink(value: PayeeRoute.payees) {
-                        Label("Empfänger", systemImage: "person.2")
+                if budget {
+                    Section("Budget") {
+                        NavigationLink(value: PayeeRoute.payees) {
+                            Label("Empfänger", systemImage: "person.2")
+                        }
                     }
                 }
                 Section("Info") {
@@ -93,7 +97,7 @@
                 }
             } footer: {
                 Text(
-                    "Abakus synchronisiert dein Budget über deinen Abakus-Server mit dem Web und deinen anderen Geräten."
+                    "Abakus synchronisiert über deinen Abakus-Server mit dem Web und deinen anderen Geräten."
                 )
             }
             if model.showsSignIn {

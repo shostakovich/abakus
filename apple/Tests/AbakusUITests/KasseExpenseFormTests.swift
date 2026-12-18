@@ -382,6 +382,23 @@ import Testing
                 ]) == ["kasse_expenses.title"])
     }
 
+    @Test func nothingIsWrittenOnceTheDeviceNoLongerEntersExpenses() throws {
+        model.expenseClicked(Self.hotel)
+        model.deleteClicked()
+        let question = try #require(dialogs.presented.last)
+        try store.identify(SyncIdentity(participantId: nil, ownsBudget: true))
+
+        question.answer(KasseDeleteChoice.delete)
+        try #require(model.form).title = "Hotel am See"
+        model.formConfirmed()
+        model.deleteClicked()
+        model.makeRecurringClicked()
+
+        #expect(store.kasse.expense(Self.hotel)?.title == "Hotel")
+        #expect(store.kasse.activities.isEmpty)
+        #expect(dialogs.presented.isEmpty)
+    }
+
     @Test func onlyAParticipantEntersExpenses() {
         let owner = KasseExpensesViewModel(
             store: BudgetStore(

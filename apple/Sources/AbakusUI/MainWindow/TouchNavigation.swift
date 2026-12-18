@@ -80,7 +80,9 @@ public final class TouchNavigation {
         app.navigation.onSelectionRequest { [weak self] in self?.show($0) }
     }
 
+    /// A tab of an area the device does not hold stays closed, as for ⌘B on a device with the Kasse only.
     public func select(_ tab: AppTab) {
+        if let area = tab.area, !areas.contains(area) { return }
         let leavesBudget = self.tab == .budget && tab != .budget
         switch tab {
         case .budget: app.goToBudget()

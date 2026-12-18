@@ -264,8 +264,9 @@ The one user who owns the budget, the first one invited; only they see the budge
 _Avoid_: Admin, budget user
 
 **Device**:
-One sign-in of an app, e.g. Abakus for the Mac on a MacBook, by the budget owner with their passkey: it holds the
-whole budget, and the Kasse while its user is an active participant, and syncs them, and is listed with its name, sign-in and last sync until it is signed out. UI "Gerät".
+One sign-in of an app, e.g. Abakus for the Mac on a MacBook, by the budget owner or an active participant with their
+passkey: it holds the whole budget while its user owns it, and the Kasse while its user is an active participant, and
+syncs them, and is listed with its name, sign-in and last sync until it is signed out. UI "Gerät".
 _Avoid_: Client (that is the app as OAuth knows it), session (that is the browser's), app
 
 **Area**:
@@ -286,7 +287,7 @@ _Avoid_: Settings (it is a task, not a setting)
 
 **Settings hub**:
 The sidebar's settings mode: a way back to the area used last, then the sections grouped by area, Allgemein for
-everyone with Geräte for the budget owner, Kasse for its participants; Depot for everyone, so anyone may start a
+everyone with Geräte for those who sign apps in, Kasse for its participants; Depot for everyone, so anyone may start a
 Depot, with Belegeingang once they have a portfolio. Pages live under `/settings/…`. Code: `AbakusWeb.SettingsNav`. UI "Einstellungen".
 _Avoid_: Settings page, Mehr (that is the dock's button)
 

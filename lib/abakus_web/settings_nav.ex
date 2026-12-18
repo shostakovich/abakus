@@ -1,12 +1,13 @@
 defmodule AbakusWeb.SettingsNav do
   @moduledoc """
   The settings hub: the sections the sidebar lists in its settings mode, grouped by area. Allgemein is everyone's,
-  but Geräte only the budget owner's, who alone signs apps in; Kasse its participants'; Depot is everyone's, since
+  but Geräte only theirs who may sign apps in or still have a device; Kasse its participants'; Depot is everyone's, since
   anyone may start a Depot there, with Belegeingang and Steuern only once they have a portfolio. An `on_mount` hook assigns them
   as `@settings_groups`.
   """
   use AbakusWeb, :verified_routes
 
+  alias Abakus.Devices
   alias Abakus.Users.Scope
   alias AbakusWeb.Areas
 
@@ -23,13 +24,15 @@ defmodule AbakusWeb.SettingsNav do
   """
   def groups(scope) do
     [
-      {"Allgemein",
-       Enum.filter([access(), appearance(), Scope.budget_owner?(scope) && devices()], & &1)},
+      {"Allgemein", Enum.filter([access(), appearance(), devices?(scope) && devices()], & &1)},
       Areas.allowed?(scope, :kasse) && {"Kasse", kasse(scope)},
       {"Depot", depot(scope)}
     ]
     |> Enum.filter(& &1)
   end
+
+  @doc "Whether Geräte is the user's: they may sign apps in (`Abakus.Devices`) or have a signed-in device."
+  def devices?(scope), do: Devices.may_sign_in?(scope) or Devices.list_devices(scope) != []
 
   defp access do
     :access

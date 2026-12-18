@@ -1,17 +1,18 @@
 defmodule Abakus.Devices do
   @moduledoc """
-  The apps the budget owner signs in (ADR 0026, `sync/PROTOCOL.md`): Abakus is the OAuth 2.1 authorization server of
+  The apps a user signs in (ADRs 0026 and 0033, `sync/PROTOCOL.md`): Abakus is the OAuth 2.1 authorization server of
   its one public client, the Apple apps, with the authorization code flow and PKCE (S256 only). Confirming the sign-in
   creates the device and an authorization code, single use and valid for 60 seconds; exchanging it with its verifier
   signs the device in with an access token for an hour and a refresh token for 90 days, which rotates on every use.
   Reusing a rotated refresh token signs the device out, as someone else may hold it. Tokens are stored hashed
-  (`Abakus.Users.UserToken`). Only the budget owner signs apps in and syncs (ADR 0007).
+  (`Abakus.Users.UserToken`). The budget owner and every active participant of the Kasse sign apps in; a device stays
+  signed in when its user leaves both, and then syncs nothing (`Abakus.Sync`).
   """
 
   import Ecto.Query
 
   alias Abakus.Devices.Device
-  alias Abakus.{Ids, Repo, Users}
+  alias Abakus.{Ids, Repo, Sync, Users}
   alias Abakus.Kasse.Participants
   alias Abakus.Users.{Scope, User, UserToken}
 
@@ -34,13 +35,13 @@ defmodule Abakus.Devices do
 
   @doc """
   Signs the device `name` in for `client` once its code is exchanged with the verifier of `code_challenge`:
-  `{:ok, code}`, `{:error, :not_owner}` unless the scope's user owns the budget, `{:error, :invalid_challenge}` or
-  `{:error, changeset}` for a bad name.
+  `{:ok, code}`, `{:error, :not_allowed}` unless the scope's user may sign apps in (`may_sign_in?/1`),
+  `{:error, :invalid_challenge}` or `{:error, changeset}` for a bad name.
   """
   def authorize(%Scope{user: %User{} = user} = scope, %{id: client_id}, name, code_challenge) do
     cond do
-      not Scope.budget_owner?(scope) ->
-        {:error, :not_owner}
+      not may_sign_in?(scope) ->
+        {:error, :not_allowed}
 
       not code_challenge?(code_challenge) ->
         {:error, :invalid_challenge}
@@ -50,6 +51,9 @@ defmodule Abakus.Devices do
         Repo.transact(fn -> create_code(user, client(client_id), name, code_challenge) end)
     end
   end
+
+  @doc "Whether the scope's user may sign apps in: the budget owner and every active participant of the Kasse."
+  def may_sign_in?(%Scope{} = scope), do: Sync.budget?(scope) or Sync.group?(scope)
 
   defp create_code(user, client, name, code_challenge) do
     with {:ok, device} <- create_device(user, client, name) do
@@ -102,7 +106,7 @@ defmodule Abakus.Devices do
   end
 
   defp check_code(token, client_id, verifier) do
-    if client(client_id) && verifier =~ @verifier && owner?(token.user_id) &&
+    if client(client_id) && verifier =~ @verifier && user_may_sign_in?(token.user_id) &&
          Plug.Crypto.secure_compare(challenge(verifier), token.code_challenge),
        do: :ok,
        else: {:error, token.device_id}
@@ -111,8 +115,10 @@ defmodule Abakus.Devices do
   defp challenge(verifier),
     do: Base.url_encode64(:crypto.hash(:sha256, verifier), padding: false)
 
-  defp owner?(user_id),
-    do: Repo.exists?(from u in User, where: u.id == ^user_id and u.budget_owner)
+  defp user_may_sign_in?(user_id) do
+    user = Repo.get!(User, user_id)
+    may_sign_in?(Scope.for_user(user, Participants.for_user(user)))
+  end
 
   @doc """
   Rotates a refresh token: `{:ok, tokens}` as `exchange_code/3` gives them, the device's earlier access tokens no
@@ -143,7 +149,7 @@ defmodule Abakus.Devices do
 
   defp rotate(token, client_id) do
     cond do
-      client(client_id) == nil or not owner?(token.user_id) ->
+      client(client_id) == nil ->
         {:error, :invalid_grant}
 
       used_up?(token) ->
@@ -177,18 +183,30 @@ defmodule Abakus.Devices do
     Repo.insert!(refresh_token)
 
     {:ok,
-     %{
-       access_token: access,
-       refresh_token: refresh,
-       expires_in: UserToken.app_access_validity_in_seconds(),
-       device_id: device.id,
-       participant_id: user |> Participants.for_user() |> participant_id(),
-       budget_owner: user.budget_owner
-     }}
+     Map.merge(
+       %{
+         access_token: access,
+         refresh_token: refresh,
+         expires_in: UserToken.app_access_validity_in_seconds(),
+         device_id: device.id
+       },
+       identity(Scope.for_user(user, Participants.for_user(user)))
+     )}
   end
 
-  defp participant_id(nil), do: nil
-  defp participant_id(participant), do: participant.id
+  @doc "The scope again, after messages that may have archived its user's participant or brought them back."
+  def reload_scope(%Scope{user: user}), do: Scope.for_user(user, Participants.for_user(user))
+
+  @doc """
+  Who a device of the scope's user is, as the token and sync answers name it: `participant_id`, the user's active
+  participant or nil, and `budget_owner`.
+  """
+  def identity(%Scope{} = scope) do
+    %{
+      participant_id: if(Sync.group?(scope), do: scope.participant.id),
+      budget_owner: Sync.budget?(scope)
+    }
+  end
 
   defp sign_out_device(device_id) do
     Repo.delete_all(from d in Device, where: d.id == ^device_id)
@@ -215,7 +233,7 @@ defmodule Abakus.Devices do
 
   def revoke(_token), do: :ok
 
-  @doc "The budget owner's scope, with their active participant, and device of a valid access token, else `:error`."
+  @doc "The user's scope, with their active participant, and device of a valid access token, else `:error`."
   def authenticate(access_token) when is_binary(access_token) do
     with {:ok, query} <- UserToken.verify_app_token_query(access_token, ["app_access"]),
          {%User{} = user, %Device{} = device} <-
@@ -223,7 +241,7 @@ defmodule Abakus.Devices do
              from t in query,
                join: d in assoc(t, :device),
                join: u in assoc(t, :user),
-               where: u.budget_owner and not is_nil(d.signed_in_at),
+               where: not is_nil(d.signed_in_at),
                select: {u, d}
            ) do
       {:ok, Scope.for_user(user, Participants.for_user(user)), device}

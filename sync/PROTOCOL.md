@@ -105,8 +105,9 @@ Every change of a synced row is one message per changed field:
 | `clock` | the writer's clock (below) |
 
 The server stores them with the device and the user whose row it is, or with no user for a row of the group, and
-numbers all messages in one log in order of arrival; that number is the cursor a device reads after. A device reads
-its user's messages, and the group's too while its user is an active participant of the Kasse. Values are JSON:
+numbers all messages in one log in order of arrival; that number is the cursor a device reads after. A device of the
+budget owner reads its user's messages, and a device reads the group's while its user is an active participant of the
+Kasse; a device of a user who is neither reads none. Values are JSON:
 amounts in cents and other numbers as integers, dates as ISO 8601 (`2026-11-02`), moments as ISO 8601 UTC with
 microseconds (`2026-11-02T10:00:00.000000Z`), ids as UUID text, enums and other texts as strings, booleans, and
 `null`. An exchange rate is decimal text without exponent (`"1.0856"`, `"1.0"`), so it keeps every digit, and a
@@ -147,8 +148,9 @@ message changes its field only when its clock is newer; an older one is still st
 for the same table, row and column as one stored already is ignored, so a push can be repeated. A row that does not
 exist yet is created from its messages, its other columns taking their defaults; on the server it belongs to the
 device's user, and a message for another user's row, or with an id of another user's row as its value, is dropped.
-A row of the group's tables belongs to the group; the server takes a device's messages for them only from the
-devices of active participants and drops them from any other (see [The Kasse](#the-kasse)).
+The server takes a device's messages for the user's tables only from the budget owner's devices and drops them from
+any other. A row of the group's tables belongs to the group; the server takes a device's messages for them only from
+the devices of active participants and drops them from any other (see [The Kasse](#the-kasse)).
 
 ## Led transactions
 
@@ -314,8 +316,8 @@ Abakus is the OAuth 2.1 authorization server of the apps (ADR 0026); its metadat
 1. The app opens `/oauth/authorize` in a browser sheet with `response_type=code`, `client_id`, `redirect_uri`,
    `code_challenge` (unpadded base64url of the SHA-256 of a verifier of 43 to 128 characters),
    `code_challenge_method=S256`, `state` and `device_name`, the name the device is listed under (up to 60
-   characters, e.g. `MacBook`). The page needs a signed-in session, so the owner signs in with their passkey
-   first, then confirms; only the budget owner can.
+   characters, e.g. `MacBook`). The page needs a signed-in session, so the user signs in with their passkey
+   first, then confirms; only the budget owner and the active participants of the Kasse can (ADR 0033).
 2. Abakus redirects to the redirect URI with `code`, `state` and `iss` (the issuer, RFC 9207), or with `error`
    (`access_denied` when cancelled or refused, `invalid_request`, `unsupported_response_type`). An unknown client or
    another redirect URI gets no redirect.
@@ -326,6 +328,8 @@ Abakus is the OAuth 2.1 authorization server of the apps (ADR 0026); its metadat
    `refresh_token` (valid for 90 days), `device_id`, the device id the app writes its clocks with, and who the app
    is: `participant_id`, the user's active participant of the Kasse or `null`, and `budget_owner`, whether the user
    owns the budget. The app shows the Kasse with a participant and Finanzen to the budget owner.
+   A device stays signed in when its user is archived or no longer owns the budget; it then reads and writes only
+   what its user still may, and with neither nothing.
 5. Before the access token runs out the app posts `grant_type=refresh_token`, `client_id` and `refresh_token` and
    gets new tokens of both kinds, answered as above; the earlier ones stop working. Each refresh token works once: using one again
    signs the device out, as someone else may hold it. A device whose refresh fails signs in again, as a new device.
@@ -334,8 +338,8 @@ Abakus is the OAuth 2.1 authorization server of the apps (ADR 0026); its metadat
    401 with `invalid_client`.
 
 Errors of the token endpoints are JSON `{"error": …}`: `invalid_grant` (400) for a code, verifier or refresh token
-that does not hold, `invalid_client` (401), `unsupported_grant_type` and `invalid_request` (400). The budget owner
-can also sign a device out under Einstellungen → Geräte.
+that does not hold, `invalid_client` (401), `unsupported_grant_type` and `invalid_request` (400). A user can also
+sign their devices out under Einstellungen → Geräte.
 
 ## API
 
@@ -360,8 +364,12 @@ arrival, at most 1000 read at a time, and the new cursor:
 
 ```json
 {"cursor": 57, "messages": [{"table": "…", "row_id": "…", "column": "…", "value": …, "clock": "…"}],
- "more": false}
+ "more": false, "participant_id": "…", "budget_owner": true}
 ```
+
+`participant_id` and `budget_owner` say who the device is now, as the token answer does. When they differ from what
+the device holds, its user was archived, brought back or no longer owns the budget: the device takes them and loads
+a fresh snapshot (below), as the rows it may hold changed.
 
 The ECB rates, which are no messages, come with the answer for a device that converts with them: a request with
 `ecb_rates_after`, the last day of the ECB rates the device holds or `null` for none, gets `ecb_rates`, those after
@@ -374,7 +382,8 @@ With `more` true the app syncs again at once. Once the answer has come, the push
 drops them from its outbox; a push repeated after a lost answer is harmless. A request without messages that finds
 nothing new waits up to 25 seconds for another writer and answers as soon as one writes; the app sends the next
 right after, so changes arrive within seconds while it is online. A waiting request of a device signed out
-meanwhile answers 401 with `invalid_token` once it wakes.
+meanwhile answers 401 with `invalid_token` once it wakes, and one whose user was archived meanwhile answers at once,
+without messages, naming who the device is now.
 
 A push with a clock more than five minutes ahead of the server's time is refused whole with 400 and
 `{"error": "clock_ahead", "clock": …, "server_time": …, "message": …}`: the app asks to set the device's clock.
@@ -383,10 +392,10 @@ refuses the push with 400 and `{"error": "invalid_request", "detail": …}`.
 
 ### Snapshot
 
-`GET /api/snapshot` answers a device that signs in, or reloads, with every synced row of the user, and of the group
-while the user is an active participant, tombstones included, and the cursor to sync after; a table the device gets
-no rows of is an empty list. The internal group and its Ready to Assign category are always among them, the server
-creating them first, so every device has the server's ids:
+`GET /api/snapshot` answers a device that signs in, or reloads, with every synced row of the user while the user owns
+the budget, and of the group while the user is an active participant, tombstones included, and the cursor to sync
+after; a table the device gets no rows of is an empty list. For the budget owner the internal group and its Ready to
+Assign category are always among them, the server creating them first, so every device has the server's ids:
 
 ```json
 {"cursor": 57, "tables": {"transactions": [{"id": "…", "fields": {"memo": "Rewe", …},

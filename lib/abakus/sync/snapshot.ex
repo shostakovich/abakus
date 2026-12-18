@@ -1,9 +1,9 @@
 defmodule Abakus.Sync.Snapshot do
   @moduledoc """
-  Everything a newly signed-in device starts from (`sync/PROTOCOL.md`): every synced row of the user, and of the
-  group for an active participant, tombstones included, with its synced fields and their clocks, and the cursor the
-  device reads after. One read transaction, so rows, clocks and cursor agree. Ready to Assign and its group are
-  created first if the budget lacks them, so every device has the server's.
+  Everything a newly signed-in device starts from (`sync/PROTOCOL.md`): every synced row of the budget for its owner,
+  and of the group for an active participant, tombstones included, with its synced fields and their clocks, and the
+  cursor the device reads after. One read transaction, so rows, clocks and cursor agree. Ready to Assign and its group
+  are created first if the budget lacks them, so every device of the owner has the server's.
   """
 
   import Ecto.Query
@@ -14,7 +14,7 @@ defmodule Abakus.Sync.Snapshot do
 
   @doc "`%{cursor: cursor, tables: %{table => [%{id, fields, clocks}]}}`; a field without a clock has none."
   def take(%Scope{} = scope) do
-    Categories.ready_to_assign!(scope)
+    if Sync.budget?(scope), do: Categories.ready_to_assign!(scope)
 
     {:ok, snapshot} =
       Repo.transact(
@@ -46,8 +46,8 @@ defmodule Abakus.Sync.Snapshot do
 
   defp rows(schema, %Scope{user: %{id: user_id}} = scope) do
     cond do
-      not Tables.group?(schema) -> Repo.all(rows_query(schema, user_id))
-      Sync.group?(scope) -> Repo.all(from r in schema, order_by: r.id)
+      Tables.group?(schema) and Sync.group?(scope) -> Repo.all(from r in schema, order_by: r.id)
+      not Tables.group?(schema) and Sync.budget?(scope) -> Repo.all(rows_query(schema, user_id))
       true -> []
     end
   end

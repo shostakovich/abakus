@@ -8,8 +8,8 @@ defmodule Abakus.Sync do
   for the whole write, so a transfer's sides or a split's parts win or lose together. Rows are never removed:
   deleting sets `deleted_at`.
 
-  A message of the user's tables belongs to the row's user, one of the Kasse's to the group (no user, ADR 0033): an
-  active participant reads the group's messages beside their own.
+  A message of the user's tables belongs to the row's user, one of the Kasse's to the group (no user, ADR 0033): the
+  budget owner reads their own, an active participant the group's, and a user who is neither reads none.
 
   `apply_messages/3` takes another device's messages in one database transaction (`Abakus.Sync.Incoming`) and
   tells the pushing user's LiveViews over PubSub (`subscribe/1`); `rewrite/3` writes fields a device may not change again,
@@ -337,6 +337,9 @@ defmodule Abakus.Sync do
   def group?(%Scope{participant: participant}),
     do: participant != nil and participant.archived_at == nil
 
+  @doc "Whether the scope reads and writes the messages and rows of the user's tables, the budget's: its owner's."
+  def budget?(%Scope{} = scope), do: Scope.budget_owner?(scope)
+
   @doc """
   The messages the scope reads after `cursor` that another device than `device` wrote, reading at most `limit`
   messages of all devices: `{messages, cursor, more?}`, with the cursor of the last message read.
@@ -365,9 +368,12 @@ defmodule Abakus.Sync do
     do: Repo.one(from m in Message, where: ^readable(scope), select: coalesce(max(m.id), 0))
 
   defp readable(%Scope{user: %{id: user_id}} = scope) do
-    if group?(scope),
-      do: dynamic([m], m.user_id == ^user_id or is_nil(m.user_id)),
-      else: dynamic([m], m.user_id == ^user_id)
+    case {budget?(scope), group?(scope)} do
+      {true, true} -> dynamic([m], m.user_id == ^user_id or is_nil(m.user_id))
+      {true, false} -> dynamic([m], m.user_id == ^user_id)
+      {false, true} -> dynamic([m], is_nil(m.user_id))
+      {false, false} -> dynamic([_m], false)
+    end
   end
 
   defp in_chunks(values, query), do: values |> Enum.chunk_every(1000) |> Enum.flat_map(query)

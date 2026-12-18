@@ -72,7 +72,10 @@ public final class AppModel {
         budget.isAppModalOpen = { [weak self] in self?.isAppModalOpen ?? false }
         register.onEditPayees = { [weak self] name in self?.openPayeeSettings(payeeName: name) }
         register.onEditAccount = { [weak self] in self?.accountPropertiesClicked() }
-        store.onReceive = { [weak self] in self?.register.endEditsOvertakenByChanges() }
+        store.onReceive = { [weak self] in
+            self?.register.endEditsOvertakenByChanges()
+            self?.followAreas()
+        }
         budget.callouts.onShowTransaction = { [weak self] id in self?.register.showTransaction(id) }
         kasse.onShowTransaction = { [weak self] id in self?.register.showTransaction(id) }
         budget.callouts.onShowInAccountView = { [weak self] filter in self?.register.showFilteredView(filter) }
@@ -91,6 +94,16 @@ public final class AppModel {
     public var areas: [AppArea] { AppArea.available(to: store.identity) }
 
     public var area: AppArea { navigation.selection.area }
+
+    /// Signed in but holding no area, as when the device's user was archived and does not own the budget.
+    public var holdsNoArea: Bool { !showsSignIn && areas.isEmpty }
+
+    /// An area the device no longer holds, as its user was archived, gives way to the first one it still holds.
+    func followAreas() {
+        if !areas.contains(.kasse) { kasse.close() }
+        guard !areas.contains(area), let first = areas.first else { return }
+        switchArea(to: first)
+    }
 
     /// Each area comes back where it was left.
     public func switchArea(to area: AppArea) {

@@ -6,12 +6,13 @@
     struct RootView: View {
         let model: AppModel
         let navigation: TouchNavigation
-        @Environment(\.scenePhase) private var scenePhase
 
         var body: some View {
             Group {
                 if model.showsSignIn, let syncSettings = model.syncSettings {
                     SignInScreen(model: syncSettings)
+                } else if model.holdsNoArea, let syncSettings = model.syncSettings {
+                    NoAreaView(model: syncSettings).modifier(SyncsWhileActive(model: model))
                 } else {
                     budgetScreens
                 }
@@ -28,15 +29,7 @@
                 .modifier(TransactionSheetPresenter(model: model))
                 .tint(ThemeColor.accent)
                 .task { await model.runDateTimer() }
-                .onChange(of: scenePhase, initial: true) { _, phase in
-                    switch phase {
-                    case .active:
-                        model.sync?.start()
-                        model.sync?.syncNow()
-                    case .background: model.enteredBackground()
-                    default: break
-                    }
-                }
+                .modifier(SyncsWhileActive(model: model))
         }
 
         private var sheet: Binding<TouchSheet?> {
@@ -44,6 +37,23 @@
                 TouchSheet(model, navigation: navigation)
             } set: { sheet in
                 if sheet == nil { TouchSheet(model, navigation: navigation)?.cancel(in: model) }
+            }
+        }
+    }
+
+    private struct SyncsWhileActive: ViewModifier {
+        let model: AppModel
+        @Environment(\.scenePhase) private var scenePhase
+
+        func body(content: Content) -> some View {
+            content.onChange(of: scenePhase, initial: true) { _, phase in
+                switch phase {
+                case .active:
+                    model.sync?.start()
+                    model.sync?.syncNow()
+                case .background: model.enteredBackground()
+                default: break
+                }
             }
         }
     }

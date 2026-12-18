@@ -165,9 +165,15 @@ public final class KasseExpensesViewModel {
         form = nil
     }
 
+    /// The form and its questions go once the device no longer holds the Kasse.
+    func close() {
+        form = nil
+        dialogs.dismiss(ownedBy: self)
+    }
+
     /// Errors stand at their fields; an expense deleted meanwhile closes the form with a message.
     public func formConfirmed() {
-        guard let form else { return }
+        guard let form, canAddExpense else { return }
         do {
             try store.perform(
                 .saveExpense(
@@ -183,12 +189,13 @@ public final class KasseExpensesViewModel {
         case let error as KasseExpenseError:
             if let message = error.messages[.expense] {
                 self.form = nil
-                dialogs.show(.message("Die Ausgabe ließ sich nicht sichern.", message))
+                dialogs.show(.message("Die Ausgabe ließ sich nicht sichern.", message), owner: self)
             } else {
                 form.errors = error.messages
             }
         case let error as KasseSettingsError:
-            dialogs.show(.message("Die Ausgabe ließ sich nicht als wiederkehrend einrichten.", error.message))
+            dialogs.show(
+                .message("Die Ausgabe ließ sich nicht als wiederkehrend einrichten.", error.message), owner: self)
         default:
             form.errors = [.expense: error.localizedDescription]
         }
@@ -203,7 +210,7 @@ public final class KasseExpensesViewModel {
     /// meanwhile, then saves the form and makes the expense as shown the first occurrence. The server enters the
     /// others once the device has synced (ADR 0033).
     public func makeRecurringClicked() {
-        guard let form, !form.isNew, !isFormRecurring else { return }
+        guard let form, !form.isNew, !isFormRecurring, canAddExpense else { return }
         var saved = kasse
         let input: KasseExpenseInput
         do {
@@ -215,8 +222,9 @@ public final class KasseExpensesViewModel {
         }
         guard let expense = saved.expense(form.expenseId) else { return }
         let previews = saved.recurringPreviews(of: expense.id, today: store.today())
-        dialogs.ask(Self.recurringDialog(expense, previews: previews)) { [weak self] answer in
-            guard let self, case .frequency(let frequency) = answer.choice, self.form === form else { return }
+        dialogs.ask(Self.recurringDialog(expense, previews: previews), owner: self) { [weak self] answer in
+            guard let self, case .frequency(let frequency) = answer.choice, self.form === form, canAddExpense
+            else { return }
             do {
                 try store.perform(.saveExpense(input, budgetAccount: form.budgetAccountChoice))
                 try store.perform(.makeRecurring(expenseId: expense.id, ruleId: EntityID.createUID(), frequency))
@@ -326,7 +334,7 @@ public final class KasseExpensesViewModel {
     }
 
     public func deleteClicked() {
-        guard let form, !form.isNew else { return }
+        guard let form, !form.isNew, canAddExpense else { return }
         dialogs.ask(
             TaskDialog<KasseDeleteChoice>(
                 instruction: Self.deleteQuestion, content: Self.deleteDetail,
@@ -334,9 +342,9 @@ public final class KasseExpensesViewModel {
                     .init(.cancel, title: "Abbrechen"),
                     .init(.delete, title: KasseExpenseForm.deleteTitle, isDefault: true),
                 ],
-                dismissal: .cancel)
+                dismissal: .cancel), owner: self
         ) { [weak self] answer in
-            guard let self, answer.choice == .delete, self.form === form else { return }
+            guard let self, answer.choice == .delete, self.form === form, canAddExpense else { return }
             try? store.perform(.deleteExpense(id: form.expenseId))
             self.form = nil
         }

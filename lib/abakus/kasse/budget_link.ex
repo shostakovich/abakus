@@ -280,7 +280,7 @@ defmodule Abakus.Kasse.BudgetLink do
   defp put_account_row(scope, expense_id, account_id) do
     id = Ids.kasse_reimbursement_account(expense_id)
 
-    case Repo.get(ReimbursementAccount, id) do
+    case Repo.get_by(ReimbursementAccount, id: id, user_id: scope.user.id) do
       nil when is_nil(account_id) ->
         nil
 

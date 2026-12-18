@@ -2,12 +2,13 @@ import Foundation
 
 extension AppModel {
     public func goToBudget() {
+        guard areas.contains(.finanzen) else { return }
         navigation.selection = .budget
     }
 
     /// View › "Zu den Konten": back from Budget to the register last shown.
     public func goToAccounts() {
-        guard !navigation.selection.showsRegister else { return }
+        guard areas.contains(.finanzen), !navigation.selection.showsRegister else { return }
         navigation.selection = lastRegisterSelection.flatMap(stillShown) ?? Self.defaultSelection(in: store.budget)
     }
 

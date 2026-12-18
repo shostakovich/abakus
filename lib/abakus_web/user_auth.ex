@@ -8,6 +8,7 @@ defmodule AbakusWeb.UserAuth do
   import Plug.Conn
   import Phoenix.Controller
 
+  alias Abakus.Kasse.Participants
   alias Abakus.Users
   alias Abakus.Users.Scope
 
@@ -163,7 +164,8 @@ defmodule AbakusWeb.UserAuth do
 
   @doc """
   `on_mount` for LiveViews: `:mount_current_scope` assigns the scope (or `nil`),
-  `:require_authenticated` also redirects anonymous visitors to the sign-in page.
+  `:require_authenticated` also redirects anonymous visitors to the sign-in page and ends the user's pages once a
+  device archives their person of the Kasse, as the web's own archive does.
   """
   def on_mount(:mount_current_scope, _params, session, socket) do
     {:cont, mount_current_scope(socket, session)}
@@ -173,7 +175,7 @@ defmodule AbakusWeb.UserAuth do
     socket = mount_current_scope(socket, session)
 
     if socket.assigns.current_scope && socket.assigns.current_scope.user do
-      {:cont, socket}
+      {:cont, end_when_archived(socket)}
     else
       halt_to_login(socket, "Bitte melde dich an.")
     end
@@ -187,6 +189,23 @@ defmodule AbakusWeb.UserAuth do
     else
       # Through the page's plug, which sends the user to sign in and back.
       {:halt, Phoenix.LiveView.redirect(socket, to: ~p"/settings/access")}
+    end
+  end
+
+  defp end_when_archived(socket) do
+    if Phoenix.LiveView.connected?(socket) do
+      Participants.subscribe_archived(socket.assigns.current_scope.user.id)
+
+      Phoenix.LiveView.attach_hook(socket, :participant_archived, :handle_info, fn
+        {:participant_archived, user_id}, socket ->
+          disconnect_user_sessions(user_id)
+          {:halt, socket}
+
+        _message, socket ->
+          {:cont, socket}
+      end)
+    else
+      socket
     end
   end
 

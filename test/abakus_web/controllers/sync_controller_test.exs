@@ -77,7 +77,9 @@ defmodule AbakusWeb.SyncControllerTest do
     assert json_response(sync(c, cursor), 200) == %{
              "messages" => [],
              "cursor" => cursor,
-             "more" => false
+             "more" => false,
+             "participant_id" => nil,
+             "budget_owner" => true
            }
   end
 
@@ -119,6 +121,23 @@ defmodule AbakusWeb.SyncControllerTest do
     conn = Task.await(waiting, 1_000)
     assert json_response(conn, 401) == %{"error" => "invalid_token"}
     assert get_resp_header(conn, "www-authenticate") != []
+  end
+
+  test "a waiting sync request answers once it wakes, though the device refreshed its tokens meanwhile",
+       c do
+    Application.put_env(:abakus, :sync_wait, 5_000)
+    on_exit(fn -> Application.put_env(:abakus, :sync_wait, 100) end)
+
+    cursor = Sync.cursor(c.scope)
+    waiting = Task.async(fn -> sync(c, cursor) end)
+    await_subscribed(waiting.pid, c.scope)
+
+    {:ok, _tokens} = Devices.refresh("abakus-apple", c.tokens.refresh_token)
+    transaction = transaction_fixture(account_id: c.giro.id)
+
+    conn = Task.await(waiting, 1_000)
+    assert %{"messages" => [_ | _] = messages} = json_response(conn, 200)
+    assert Enum.any?(messages, &(&1["row_id"] == transaction.id))
   end
 
   defp await_subscribed(pid, scope, tries \\ 100) do
@@ -175,7 +194,7 @@ defmodule AbakusWeb.SyncControllerTest do
              ~s(Bearer realm="Abakus", error="invalid_token")
            ]
 
-    Repo.update_all(Abakus.Users.User, set: [budget_owner: false])
+    :ok = Devices.sign_out(c.scope, c.tokens.device_id)
     assert json_response(sync(c, 0), 401)
   end
 

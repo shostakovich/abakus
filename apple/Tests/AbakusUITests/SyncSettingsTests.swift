@@ -100,7 +100,9 @@ private final class SignInServer: HTTPTransport, @unchecked Sendable {
         let sync = try #require(made)
         let app = AppModel(store: store, defaults: nil, sync: sync)
         #expect(app.showsSignIn)
-        #expect(SignInText.message == "Dein Budget liegt auf deinem Abakus-Server. Melde dich an, um es hier zu sehen.")
+        #expect(
+            SignInText.message
+                == "Budget und Kasse liegen auf deinem Abakus-Server. Melde dich an, um sie hier zu sehen.")
 
         await sync.signIn(to: try #require(URL(string: "https://abakus.test"))) { confirm($0) }
         sync.stop()
@@ -180,6 +182,6 @@ private final class SignInServer: HTTPTransport, @unchecked Sendable {
         let model = SyncSettingsModel(sync: sync, device: .iPhone)
         #expect(
             model.statusText
-                == "Melde dieses iPhone bei Abakus an, um dein Budget zu synchronisieren.")
+                == "Melde dieses iPhone bei Abakus an, um zu synchronisieren.")
     }
 }

@@ -5,8 +5,8 @@ defmodule Abakus.Sync.Incoming do
   more than five minutes ahead of the server's time, as that clock would outrun every other writer's. Messages for
   tables or columns the server does not sync are ignored, and so is one already stored with the same clock for the
   same field. The rest are stored; a message for a row of another user, or pointing at one, is dropped, and so is one
-  for the group's tables (ADR 0033) unless the scope is an active participant's, or one the Kasse does not let a
-  device write (`Abakus.Kasse.Incoming`). A message changes its field when its clock is newer than the field's, unless
+  for the user's tables unless the scope is the budget owner's, one for the group's tables (ADR 0033) unless it is an
+  active participant's, and one the Kasse does not let a device write (`Abakus.Kasse.Incoming`). A message changes its field when its clock is newer than the field's, unless
   the field is not the device's to change (`Abakus.Sync.Authority`, `Abakus.Kasse.Incoming`) or would make a
   transfer with the shared-expenses account (`Abakus.Kasse.BudgetLink.Incoming`); a row that does not exist yet is
   created with the fields its messages bring and belongs to the scope's user, or to the group.
@@ -209,8 +209,14 @@ defmodule Abakus.Sync.Incoming do
       |> Enum.group_by(&{&1.schema, &1.row_id})
       |> Enum.split_with(fn {{schema, _id}, _messages} -> Tables.group?(schema) end)
 
-    owned = MapSet.union(owned_by_user(Map.new(own), user_id), group_rows(group, scope))
+    owned = MapSet.union(own_rows(own, scope, user_id), group_rows(group, scope))
     Enum.filter(messages, &MapSet.member?(owned, {&1.schema, &1.row_id}))
+  end
+
+  defp own_rows(rows, scope, user_id) do
+    if Sync.budget?(scope),
+      do: owned_by_user(Map.new(rows), user_id),
+      else: MapSet.new()
   end
 
   defp owned_by_user(rows, user_id) do

@@ -134,13 +134,14 @@ defmodule AbakusWeb.SettingsLiveTest do
       %{conn: log_in_participant(conn, dora.id)}
     end
 
-    test "sees Allgemein, the Kasse and the way to a first portfolio", %{conn: conn} do
+    test "sees Allgemein with Geräte, the Kasse and the way to a first portfolio", %{conn: conn} do
       {:ok, view, _html} = live(conn, ~p"/settings/appearance")
 
       assert hub(view) == [
                "Allgemein",
                "Zugang",
                "Aussehen",
+               "Geräte",
                "Kasse",
                "Gruppe",
                "Teilnehmer",
@@ -155,9 +156,8 @@ defmodule AbakusWeb.SettingsLiveTest do
       assert has_element?(view, ~s|#settings-back-sidebar[href="/kasse"]|, "Zurück zur Kasse")
     end
 
-    test "gets 404 on the budget link, Geräte and Belegeingang", %{conn: conn} do
+    test "gets 404 on the budget link and Belegeingang", %{conn: conn} do
       assert_error_sent 404, fn -> get(conn, ~p"/settings/kasse/budget") end
-      assert_error_sent 404, fn -> get(conn, ~p"/settings/devices") end
       assert_error_sent 404, fn -> get(conn, ~p"/settings/depot/receipt-intake") end
     end
   end

@@ -28,6 +28,65 @@ import Testing
         #expect(participant.navigation.selection == .kasseExpenses)
     }
 
+    @Test func anAreaTheDeviceNoLongerHoldsGivesWayToTheOtherOne() throws {
+        let app = app(anna)
+        let tabs = TouchNavigation(app: app)
+        app.switchArea(to: .kasse)
+        #expect(tabs.tab == .kasseExpenses)
+
+        try app.store.identify(SyncIdentity(participantId: nil, ownsBudget: true))
+        #expect(app.area == .finanzen)
+        #expect(tabs.area == .finanzen)
+        #expect(!app.holdsNoArea)
+
+        let participant = self.app(SyncIdentity(participantId: anna.participantId, ownsBudget: false))
+        try participant.store.identify(SyncIdentity(participantId: nil, ownsBudget: false))
+        #expect(participant.areas.isEmpty)
+        #expect(participant.holdsNoArea)
+    }
+
+    @Test func theKassesFormAndItsQuestionsCloseWhenTheDeviceLosesTheKasse() throws {
+        let app = app(anna)
+        app.switchArea(to: .kasse)
+        app.kasse.expenseClicked("b")
+        app.kasse.deleteClicked()
+        #expect(app.presentedDialogs.count == 1)
+
+        try app.store.identify(SyncIdentity(participantId: nil, ownsBudget: true))
+
+        #expect(app.kasse.form == nil)
+        #expect(app.presentedDialogs.isEmpty)
+        #expect(!TouchNavigation(app: app).showsSheet)
+    }
+
+    @Test func signingOutClosesTheKassesForm() throws {
+        let store = try BudgetStore.open(BudgetDatabase(), today: { editDay })
+        try store.identify(anna)
+        let app = AppModel(store: store, defaults: nil)
+        app.switchArea(to: .kasse)
+        app.kasse.addExpenseClicked()
+        try #require(app.kasse.form).title = "Bäcker"
+
+        try app.store.signOut()
+
+        #expect(app.kasse.form == nil)
+    }
+
+    @Test func aDeviceWithTheKasseOnlyNeverOpensFinanzen() {
+        let app = app(SyncIdentity(participantId: anna.participantId, ownsBudget: false))
+        let tabs = TouchNavigation(app: app)
+
+        app.goToBudget()
+        app.goToAccounts()
+        tabs.goToBudget()
+        tabs.goToAccounts()
+        tabs.select(.accounts)
+
+        #expect(app.navigation.selection == .kasseExpenses)
+        #expect(tabs.tab == .kasseExpenses)
+        #expect(tabs.area == .kasse)
+    }
+
     @Test func theMacSwitchesToTheKasseAndBackToWhereFinanzenWasLeft() {
         let app = app(anna)
         app.navigation.selection = .account(fixture.tagesgeld)

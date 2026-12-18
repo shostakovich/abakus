@@ -77,6 +77,9 @@ public final class BudgetSync {
 
     public var isSignedIn: Bool { tokens != nil }
 
+    /// Who the signed-in device is, nil before the server named it.
+    public var identity: SyncIdentity? { store.identity }
+
     public var serverURL: URL? { try? database.serverURL }
 
     /// Plain http only reaches this Mac: elsewhere it would carry the tokens and the budget in clear text.
@@ -249,13 +252,20 @@ public final class BudgetSync {
         if !answer.messages.isEmpty { try store.receive(answer.messages) }
         try store.receiveECBRates(answer.ecbRates ?? [:])
         try database.setCursor(max(answer.cursor, try database.cursor))
+        let reidentified = try reidentify(as: answer.identity)
         if !answer.more { store.pulled() }
         lastSync = now()
         status = refusal.map { .error(Self.problem(for: $0)) } ?? .inStep
         countPendingChanges()
         if refusal != nil { return .failed }
-        if answer.more { return .synced(quiet: false) }
+        if answer.more || reidentified { return .synced(quiet: false) }
         return .synced(quiet: sent.isEmpty && answer.messages.isEmpty)
+    }
+
+    private func reidentify(as identity: SyncIdentity?) throws -> Bool {
+        guard let identity, identity != store.identity else { return false }
+        try store.identify(identity)
+        return true
     }
 
     /// The outbox is read only once the snapshot has come, so a command made meanwhile goes out too.
