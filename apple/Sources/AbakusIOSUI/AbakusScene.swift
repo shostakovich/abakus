@@ -32,7 +32,7 @@
                             .keyboardShortcut("y")
                             .disabled(model.showsScreenSheet)
                     }
-                    RegisterCommands(model: model, isTouch: true, addingWaits: waits)
+                    RegisterCommands(model: model, isTouch: true, addingWaits: waits || navigation.area != .finanzen)
                 }
             }
         }

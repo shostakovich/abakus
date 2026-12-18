@@ -11,6 +11,16 @@ enum SampleBudget {
         ("🎯 Sparziele", ["🏖️ Urlaub", "📈 ETF-Sparplan"]),
     ]
 
+    static let kasse = Kasse(
+        expenses: [
+            ("Wochenmarkt", 2026, 11, 2, 30.01), ("Hotel Lissabon", 2026, 10, 28, 412), ("Kino", 2026, 10, 24, 24),
+            ("Bäcker", 2026, 10, 24, 6.8), ("Tankstelle", 2026, 10, 19, 71.35),
+        ].enumerated().map { index, entry in
+            KasseExpense(
+                id: "e\(index)", title: entry.0, date: DateWithoutTime(year: entry.1, month: entry.2, day: entry.3),
+                amount: Decimal(entry.4))
+        })
+
     static func make(today: DateWithoutTime) -> Budget {
         var builder = Builder(today: today)
         builder.build()

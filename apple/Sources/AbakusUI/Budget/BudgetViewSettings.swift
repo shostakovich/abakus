@@ -9,6 +9,7 @@ final class BudgetViewSettings {
     static let headerExpandedKey = "budgetHeaderExpanded"
     static let budgetTab = "Budget"
     static let accountsTab = "Accounts"
+    static let kasseTab = "Kasse"
 
     private let budget: BudgetSettings?
     private let app: (any SettingsStorage)?
@@ -24,9 +25,18 @@ final class BudgetViewSettings {
         set { setBudgetValue(newValue?.monthKey, Self.lastSelectedMonthKey) }
     }
 
-    var opensOnBudget: Bool {
-        get { budgetValue(Self.lastTabShownKey) == Self.budgetTab }
-        set { setBudgetValue(newValue ? Self.budgetTab : Self.accountsTab, Self.lastTabShownKey) }
+    var opensOnBudget: Bool { budgetValue(Self.lastTabShownKey) == Self.budgetTab }
+
+    var opensOnKasse: Bool { budgetValue(Self.lastTabShownKey) == Self.kasseTab }
+
+    func shown(_ selection: SidebarSelection) {
+        let tab =
+            switch selection {
+            case .budget: Self.budgetTab
+            case .kasseExpenses: Self.kasseTab
+            case .allAccounts, .account: Self.accountsTab
+            }
+        setBudgetValue(tab, Self.lastTabShownKey)
     }
 
     var isHeaderExpanded: Bool {

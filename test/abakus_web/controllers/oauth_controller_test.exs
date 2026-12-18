@@ -90,7 +90,14 @@ defmodule AbakusWeb.OAuthControllerTest do
 
       first = json_response(exchange(code, verifier), 200)
 
-      assert %{"token_type" => "Bearer", "expires_in" => 3600, "device_id" => device_id} = first
+      assert %{
+               "token_type" => "Bearer",
+               "expires_in" => 3600,
+               "device_id" => device_id,
+               "participant_id" => nil,
+               "budget_owner" => true
+             } = first
+
       assert json_response(sync(first["access_token"]), 200)
 
       second = json_response(refresh(first["refresh_token"]), 200)

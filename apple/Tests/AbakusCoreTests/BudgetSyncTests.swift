@@ -142,6 +142,81 @@ private var hasKeychain: Bool {
         #expect(server.messages(from: "mac-1").filter { $0.table == "assignments" && $0.column == "amount" }.count == 2)
     }
 
+    private static let anna = "0190abcd-0000-7000-8000-000000000001"
+
+    private func expense(_ id: String, _ title: String, _ date: String, cents: Int) -> SyncSnapshot.Row {
+        SyncSnapshot.Row(
+            id: id,
+            fields: [
+                "title": .text(title), "date": .text(date), "paid_by_id": .text(Self.anna),
+                "amount_cents": .integer(cents), "split_mode": .text("equal"),
+            ])
+    }
+
+    @Test func anAppUpdatedWhileSignedInHasTheKassesRowsAndStillSendsItsUnsentChanges() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AbakusTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("budget.sqlite")
+        do {
+            let (store, sync) = try await signedIn(BudgetDatabase(url: url))
+            try store.perform(.setAssigned(month: december, categoryId: grocery, amount: 50))
+            #expect(sync.pendingChanges == 1)
+        }
+        try SQLite(path: url.path).execute(version4Schema)
+        server.identity = SyncIdentity(participantId: Self.anna, ownsBudget: true)
+        server.snapshot.tables["kasse_participants"] = [
+            SyncSnapshot.Row(id: Self.anna, fields: ["name": .text("Anna")])
+        ]
+        server.snapshot.tables["kasse_expenses"] = [expense("e1", "Wochenmarkt", "2026-11-02", cents: 3001)]
+
+        let store = try BudgetStore.open(BudgetDatabase(url: url), today: { october23 })
+        let sync = try #require(restartedSync(store))
+        #expect(sync.isSignedIn)
+        #expect(store.kasse.expenses.isEmpty)
+        #expect(store.identity == nil)
+
+        #expect(await sync.syncOnce() == .synced(quiet: false))
+
+        #expect(store.kasse.expenses.map(\.title) == ["Wochenmarkt"])
+        #expect(store.identity == SyncIdentity(participantId: Self.anna, ownsBudget: true))
+        #expect(readyToAssign(store) == 350)
+        #expect(sync.pendingChanges == 0)
+        #expect(server.messages(from: "mac-1").contains { $0.table == "assignments" && $0.value == .integer(5000) })
+        #expect(try store.database?.isSnapshotDue == false)
+    }
+
+    @Test func signingInAndRefreshingRecordWhoTheDeviceIs() async throws {
+        server.identity = SyncIdentity(participantId: Self.anna, ownsBudget: true)
+        let (store, sync) = try await signedIn()
+        #expect(store.identity == SyncIdentity(participantId: Self.anna, ownsBudget: true))
+        #expect(try store.database?.identity == store.identity)
+
+        server.identity = SyncIdentity(participantId: nil, ownsBudget: true)
+        server.expireAccessTokens()
+        #expect(await sync.syncOnce() == .synced(quiet: true))
+
+        #expect(store.identity == SyncIdentity(participantId: nil, ownsBudget: true))
+        #expect(try BudgetStore.open(#require(store.database)).identity == store.identity)
+    }
+
+    @Test func whatOthersChangeInTheKasseArrivesWithTheNextSync() async throws {
+        let (store, sync) = try await signedIn()
+        let row = expense("e2", "Hotel", "2026-11-03", cents: 20000)
+        server.write(
+            row.fields.map { column, value in
+                SyncMessage(
+                    table: "kasse_expenses", rowId: row.id, column: column, value: value,
+                    clock: "2026-11-03T10:00:00.000Z-0000-web")
+            })
+        var received = false
+        store.onReceive = { received = true }
+
+        #expect(await sync.syncOnce() == .synced(quiet: false))
+
+        #expect(store.kasse.expenses == [KasseExpense(id: "e2", title: "Hotel", date: date("2026-11-03"), amount: 200)])
+        #expect(received)
+    }
+
     @Test func theContainerAndTheDatabaseMayNameTheirFolderThroughASymlink() throws {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AbakusTests-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -593,7 +668,7 @@ private var hasKeychain: Bool {
             clocks: ["name": "2026-11-02T10:00:00.000Z-0000-server"])
         try database.adopt(
             SyncSnapshot(cursor: 3, tables: ["accounts": [row]]), deviceId: "mac-1", serverURL: FakeAbakus.url,
-            settings: LocalBudgetSettings(budgetName: ""))
+            identity: nil, settings: LocalBudgetSettings(budgetName: ""))
 
         try database.receive([
             SyncMessage(
@@ -620,7 +695,7 @@ private var hasKeychain: Bool {
             clocks: ["name": clock, "note": clock])
         try database.adopt(
             SyncSnapshot(cursor: 3, tables: ["accounts": [row]]), deviceId: "mac-1", serverURL: FakeAbakus.url,
-            settings: LocalBudgetSettings(budgetName: ""))
+            identity: nil, settings: LocalBudgetSettings(budgetName: ""))
         let before = try database.rows()
 
         try database.receive(

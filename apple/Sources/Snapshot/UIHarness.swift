@@ -18,6 +18,7 @@ struct UIHarness {
         case closedAccounts = "closed-accounts"
         case closedAccount = "closed-account"
         case kasse
+        case kasseExpenses = "kasse-expenses"
         case signIn = "sign-in"
         case payeeSettings = "payee-settings"
         case payeeSettingsMulti = "payee-settings-multi"
@@ -90,6 +91,8 @@ struct UIHarness {
             register.closedAccountChosen(try require(store.budget.account(named: "Altes Sparbuch")).id)
         case .kasse:
             try selectAccount("Spliit")
+        case .kasseExpenses:
+            model.switchArea(to: .kasse)
         case .signIn:
             break
         case .payeeSettings:

@@ -15,21 +15,31 @@
                 Tab(value: AppTab.budget) {
                     NavigationStack {
                         BudgetScreen(model: model.budget, dialogs: model.presentedDialogs)
+                            .modifier(AreaSwitch(navigation: navigation))
                     }
                     .toolbarVisibility(.hidden, for: .tabBar)
                 }
                 Tab(value: AppTab.accounts) {
                     NavigationStack(path: Binding(get: { navigation.accountPath }, set: navigation.showAccounts)) {
                         AccountList(model: model.sidebar, accounts: model.accounts, register: model.register)
+                            .modifier(AreaSwitch(navigation: navigation))
                             .navigationDestination(for: SidebarSelection.self) { _ in
                                 if model.showsRegister { RegisterDetail(model: model) }
                             }
                     }
                     .toolbarVisibility(.hidden, for: .tabBar)
                 }
+                Tab(value: AppTab.kasseExpenses) {
+                    NavigationStack {
+                        KasseExpensesScreen(model: model.kasse)
+                            .modifier(AreaSwitch(navigation: navigation))
+                    }
+                    .toolbarVisibility(.hidden, for: .tabBar)
+                }
                 Tab(value: AppTab.settings) {
                     NavigationStack(path: settingsPath) {
                         SettingsScreen(model: model.syncSettings)
+                            .modifier(AreaSwitch(navigation: navigation))
                             .navigationDestination(for: PayeeRoute.self) { route in
                                 if let payees = model.payeeSettings {
                                     PayeePage(
@@ -77,11 +87,16 @@
 
         var id: AppTab { tab }
 
-        static let all = [
-            DockTab(tab: .budget, title: "Budget", symbol: "chart.pie"),
-            DockTab(tab: .accounts, title: "Konten", symbol: "building.columns"),
-            DockTab(tab: .settings, title: "Einstellungen", symbol: "gearshape"),
-        ]
+        init(_ tab: AppTab) {
+            self.tab = tab
+            (title, symbol) =
+                switch tab {
+                case .budget: ("Budget", "chart.pie")
+                case .accounts: ("Konten", "building.columns")
+                case .kasseExpenses: (KasseExpensesViewModel.title, "receipt")
+                case .settings: ("Einstellungen", "gearshape")
+                }
+        }
     }
 
     private struct Dock: View {
@@ -106,9 +121,12 @@
                     } else {
                         tabs
                     }
-                    AddTransactionButton(
-                        register: model.register, isEnabled: navigation.canAddTransaction, size: Self.height,
-                        onAdd: onAdd)
+                    // The Kasse adds no transaction.
+                    if navigation.area == .finanzen {
+                        AddTransactionButton(
+                            register: model.register, isEnabled: navigation.canAddTransaction, size: Self.height,
+                            onAdd: onAdd)
+                    }
                 }
                 .frame(maxWidth: Self.maxWidth)
             }
@@ -123,7 +141,7 @@
 
         private var tabs: some View {
             HStack(spacing: 0) {
-                ForEach(DockTab.all) { item($0) }
+                ForEach(navigation.tabs.map(DockTab.init)) { item($0) }
             }
             .padding(4)
             .frame(height: Self.height)
@@ -134,7 +152,7 @@
         }
 
         private var minimizedTab: some View {
-            let shown = DockTab.all.first { $0.tab == navigation.tab } ?? DockTab.all[0]
+            let shown = DockTab(navigation.tab)
             return Button(action: state.expand) {
                 Image(systemName: shown.symbol)
                     .symbolVariant(.fill)
@@ -191,7 +209,7 @@
                 if model.sidebar.cloudStatus.needsAttention {
                     Circle().fill(ThemeColor.negative).frame(width: 8, height: 8).offset(x: 3, y: -1)
                 }
-            case .budget:
+            case .budget, .kasseExpenses:
                 EmptyView()
             }
         }
@@ -203,7 +221,7 @@
                 return count > 0 ? "\(count) zu bestätigen" : ""
             case .settings:
                 return model.sidebar.cloudStatus.needsAttention ? "Sync braucht Aufmerksamkeit" : ""
-            case .budget:
+            case .budget, .kasseExpenses:
                 return ""
             }
         }

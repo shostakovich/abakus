@@ -32,6 +32,23 @@ public struct SyncTokens: Codable, Hashable, Sendable {
     }
 }
 
+/// Who the signed-in device is: the user's active participant of the Kasse, if any, and whether they own the budget.
+public struct SyncIdentity: Hashable, Sendable {
+    public var participantId: String?
+    public var ownsBudget: Bool
+
+    public init(participantId: String?, ownsBudget: Bool) {
+        self.participantId = participantId
+        self.ownsBudget = ownsBudget
+    }
+}
+
+/// A token answer: the tokens and who they sign in.
+public struct SyncGrant: Hashable, Sendable {
+    public var tokens: SyncTokens
+    public var identity: SyncIdentity
+}
+
 public struct SyncAnswer: Hashable, Sendable, Decodable {
     public var cursor: Int
     public var messages: [SyncMessage]
@@ -86,7 +103,7 @@ public struct AbakusServer: Sendable {
         self.transport = transport
     }
 
-    public func exchange(code: String, verifier: String, now: Date) async throws -> SyncTokens {
+    public func exchange(code: String, verifier: String, now: Date) async throws -> SyncGrant {
         try await token(
             [
                 "grant_type": "authorization_code", "client_id": Self.clientId, "code": code,
@@ -94,7 +111,7 @@ public struct AbakusServer: Sendable {
             ], now: now)
     }
 
-    public func refresh(_ tokens: SyncTokens, now: Date) async throws -> SyncTokens {
+    public func refresh(_ tokens: SyncTokens, now: Date) async throws -> SyncGrant {
         try await token(
             ["grant_type": "refresh_token", "client_id": Self.clientId, "refresh_token": tokens.refreshToken],
             now: now)
@@ -132,16 +149,21 @@ public struct AbakusServer: Sendable {
         return request
     }
 
-    private func token(_ parameters: [String: String], now: Date) async throws -> SyncTokens {
+    /// Only the budget owner signed in before the answer named who signs in.
+    private func token(_ parameters: [String: String], now: Date) async throws -> SyncGrant {
         var request = URLRequest(url: url.appending(path: "oauth/token"))
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = Self.form(parameters)
         let answer = try await decode(TokenAnswer.self, from: send(request))
-        return SyncTokens(
+        let tokens = SyncTokens(
             accessToken: answer.accessToken, refreshToken: answer.refreshToken,
             expiresAt: now.addingTimeInterval(TimeInterval(answer.expiresIn)), deviceId: answer.deviceId)
+        return SyncGrant(
+            tokens: tokens,
+            identity: SyncIdentity(
+                participantId: answer.participantId?.lowercased(), ownsBudget: answer.budgetOwner ?? true))
     }
 
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -220,12 +242,16 @@ private struct TokenAnswer: Decodable {
     var refreshToken: String
     var expiresIn: Int
     var deviceId: String
+    var participantId: String?
+    var budgetOwner: Bool?
 
     enum CodingKeys: String, CodingKey {
         case accessToken = "access_token"
         case refreshToken = "refresh_token"
         case expiresIn = "expires_in"
         case deviceId = "device_id"
+        case participantId = "participant_id"
+        case budgetOwner = "budget_owner"
     }
 }
 

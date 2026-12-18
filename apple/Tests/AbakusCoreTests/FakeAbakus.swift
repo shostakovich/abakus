@@ -28,6 +28,8 @@ final class FakeAbakus: HTTPTransport, @unchecked Sendable {
     private var _requests: [URLRequest] = []
 
     var deviceId = "mac-1"
+    /// Who the token answers name; nil for a server before they named it.
+    var identity: SyncIdentity? = SyncIdentity(participantId: nil, ownsBudget: true)
     /// Like the server's 1000: an answer reads at most this many messages.
     var pageSize = 1000
 
@@ -180,12 +182,15 @@ final class FakeAbakus: HTTPTransport, @unchecked Sendable {
         issued += 1
         accessTokens["access-\(issued)"] = device
         refreshTokens["refresh-\(issued)"] = device
-        return answer(
-            200,
-            [
-                "access_token": "access-\(issued)", "token_type": "Bearer", "expires_in": 3600,
-                "refresh_token": "refresh-\(issued)", "device_id": device,
-            ])
+        var body: [String: Any] = [
+            "access_token": "access-\(issued)", "token_type": "Bearer", "expires_in": 3600,
+            "refresh_token": "refresh-\(issued)", "device_id": device,
+        ]
+        if let identity {
+            body["participant_id"] = identity.participantId ?? NSNull()
+            body["budget_owner"] = identity.ownsBudget
+        }
+        return answer(200, body)
     }
 
     /// Lets the next access token run out at once.

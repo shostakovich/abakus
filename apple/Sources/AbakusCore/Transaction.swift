@@ -112,6 +112,8 @@ public struct Transaction: Hashable, Identifiable, Sendable, SplittableTransacti
     public var source: TransactionSource
     /// Only the server writes it.
     public var ledBy: TransactionLeader?
+    /// The Kasse expense that leads it; only the server writes it.
+    public var kasseExpenseId: String?
     public var transferTransactionId: String?
     /// Set on the counterpart of a split's transfer part.
     public var transferSubtransactionId: String?
@@ -133,6 +135,7 @@ public struct Transaction: Hashable, Identifiable, Sendable, SplittableTransacti
         approved: Bool = true,
         source: TransactionSource = .manual,
         ledBy: TransactionLeader? = nil,
+        kasseExpenseId: String? = nil,
         transferTransactionId: String? = nil,
         transferSubtransactionId: String? = nil,
         matchedTransactionId: String? = nil,
@@ -151,6 +154,7 @@ public struct Transaction: Hashable, Identifiable, Sendable, SplittableTransacti
         self.approved = approved || cleared == .reconciled
         self.source = source
         self.ledBy = ledBy
+        self.kasseExpenseId = kasseExpenseId
         self.transferTransactionId = transferTransactionId
         self.transferSubtransactionId = transferSubtransactionId
         self.matchedTransactionId = matchedTransactionId

@@ -66,7 +66,7 @@ import Testing
         let database = try BudgetDatabase()
         try database.adopt(
             SyncSnapshot(cursor: 3, tables: [:]), deviceId: "mac-1", serverURL: URL(string: "https://abakus.test")!,
-            settings: LocalBudgetSettings(budgetName: "abakus.test"))
+            identity: nil, settings: LocalBudgetSettings(budgetName: "abakus.test"))
 
         let store = try BudgetStore.open(database, today: { october23 })
 
@@ -206,7 +206,8 @@ import Testing
             }
             let index = version == 1 ? "DROP INDEX sync_field_clocks_clock;" : ""
             try SQLite(path: url.path).execute(
-                Self.version3Schedules + dropped.map { "ALTER TABLE \($0.0) ADD COLUMN \($0.1);" }.joined()
+                version4Schema + Self.version3Schedules
+                    + dropped.map { "ALTER TABLE \($0.0) ADD COLUMN \($0.1);" }.joined()
                     + clocks.joined() + index
                     + "UPDATE accounts SET note = 'Alt'; UPDATE categories SET hidden = 1; "
                     + "PRAGMA user_version = \(version);")
@@ -232,7 +233,7 @@ import Testing
                 $0["name"]?.text
             }
             #expect(indexes.contains("sync_field_clocks_clock"))
-            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(4))
+            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(5))
         }
     }
 
@@ -272,7 +273,7 @@ import Testing
                     + "VALUES ('scheduled_transactions', '\(id)', 'frequency', '\(value)', 'c-\(id)', \(outbox));"
             }
             try SQLite(path: url.path).execute(
-                Self.version3Schedules + schedules.joined() + clocks.joined() + frequencies.joined()
+                version4Schema + Self.version3Schedules + schedules.joined() + clocks.joined() + frequencies.joined()
                     + "PRAGMA user_version = 3;")
 
             let database = try BudgetDatabase(url: url)
@@ -311,8 +312,55 @@ import Testing
             #expect(fieldClocks["scheduled_transactions/S3/repeat_unit"] == "c-S3")
             #expect(fieldClocks["scheduled_transactions/S3/repeat_every"] == "c-S3")
             #expect(fieldClocks["scheduled_transactions/S4/repeat_unit"] == nil)
-            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(4))
+            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(5))
         }
+    }
+
+    @Test(arguments: [false, true]) func aStoreOfVersion4HoldsTheKasseAndReloadsIfSignedIn(signedIn: Bool) throws {
+        try withTemporaryDatabase { url in
+            let budget = TestBudget().budget
+            do {
+                let database = try BudgetDatabase(url: url)
+                try database.save(budget, over: nil, now: Date())
+                if signedIn {
+                    try database.adopt(
+                        SyncSnapshot(of: budget, cursor: 3), deviceId: "mac-1", serverURL: FakeAbakus.url,
+                        identity: nil, settings: LocalBudgetSettings(budgetName: "abakus.test"))
+                }
+            }
+            try SQLite(path: url.path).execute(version4Schema)
+
+            let database = try BudgetDatabase(url: url)
+
+            #expect(try database.isSnapshotDue == signedIn)
+            #expect(try database.identity == nil)
+            #expect(try database.kasse() == Kasse())
+            #expect(try database.budget().syncedRows == budget.syncedRows)
+            let sqlite = try SQLite(path: url.path)
+            for table in SyncTable.kasse {
+                #expect(try sqlite.query("SELECT 1 FROM \(table.name)").isEmpty)
+            }
+            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(5))
+        }
+    }
+
+    @Test func theKasseListsItsLiveExpensesNewestFirst() throws {
+        let rows: SyncRows = [
+            "kasse_expenses": [
+                "a": ["title": .text("Bäcker"), "date": .text("2026-11-02"), "amount_cents": .integer(450)],
+                "c": ["title": .text("Kino"), "date": .text("2026-11-02"), "amount_cents": .integer(2400)],
+                "b": ["title": .text("Hotel"), "date": .text("2026-11-05"), "amount_cents": .integer(20000)],
+                "d": [
+                    "title": .text("Storniert"), "date": .text("2026-11-09"), "amount_cents": .integer(100),
+                    "deleted_at": .text("2026-11-10T10:00:00.000000Z"),
+                ],
+            ]
+        ]
+
+        let kasse = Kasse(syncedRows: rows)
+
+        #expect(kasse.expenses.map(\.title) == ["Hotel", "Kino", "Bäcker"])
+        #expect(kasse.expenses.map(\.amount) == [200, 24, decimal("4.5")])
     }
 
     @Test func aSecondInstanceCannotOpenTheSameBudget() throws {

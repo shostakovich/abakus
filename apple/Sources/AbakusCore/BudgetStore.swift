@@ -12,6 +12,10 @@ public protocol BudgetStoring: AnyObject {
 @Observable
 public final class BudgetStore: BudgetStoring {
     public private(set) var budget: Budget
+    /// Beside the budget, from the same database; no command changes it yet.
+    public private(set) var kasse: Kasse
+    /// Who the signed-in device is; nil before a token answer named it, as for a store without sync.
+    public private(set) var identity: SyncIdentity?
     public private(set) var saveFailures = 0
     public private(set) var hasUnsavedChanges = false
     public private(set) var lastSaveError: String?
@@ -23,10 +27,12 @@ public final class BudgetStore: BudgetStoring {
     @ObservationIgnored private var awaitsPull = false
 
     public init(
-        budget: Budget, database: BudgetDatabase? = nil, today: @escaping () -> DateWithoutTime = { .today() },
-        now: @escaping () -> Date = { Date() }
+        budget: Budget, kasse: Kasse = Kasse(), identity: SyncIdentity? = nil, database: BudgetDatabase? = nil,
+        today: @escaping () -> DateWithoutTime = { .today() }, now: @escaping () -> Date = { Date() }
     ) {
         self.budget = budget
+        self.kasse = kasse
+        self.identity = identity
         self.database = database
         self.today = today
         self.now = now
@@ -40,7 +46,9 @@ public final class BudgetStore: BudgetStoring {
             return BudgetStore(budget: emptyBudget, database: database, today: today, now: now)
         }
         let loaded = try database.budget()
-        let store = BudgetStore(budget: loaded, database: database, today: today, now: now)
+        let store = BudgetStore(
+            budget: loaded, kasse: try database.kasse(), identity: try database.identity, database: database,
+            today: today, now: now)
         store.savedBudget = loaded
         store.awaitsPull = true
         return store
@@ -95,13 +103,33 @@ public final class BudgetStore: BudgetStoring {
     }
 
     public func adopt(
-        _ snapshot: SyncSnapshot, deviceId: String, serverURL: URL, pending: [SyncMessage] = []
+        _ snapshot: SyncSnapshot, deviceId: String, serverURL: URL, identity: SyncIdentity,
+        pending: [SyncMessage] = []
     ) throws {
         guard let database else { return }
         let settings = LocalBudgetSettings(budgetName: serverURL.host() ?? serverURL.absoluteString)
-        try database.adopt(snapshot, deviceId: deviceId, serverURL: serverURL, settings: settings, pending: pending)
+        try database.adopt(
+            snapshot, deviceId: deviceId, serverURL: serverURL, identity: identity, settings: settings,
+            pending: pending)
+        self.identity = identity
         try reload(from: database)
         pulled()
+    }
+
+    /// A fresh snapshot of the server this device is signed in to replaces its rows; unsent changes stay unsent.
+    public func reload(_ snapshot: SyncSnapshot) throws {
+        guard let database, let serverURL = try database.serverURL else { return }
+        if hasUnsavedChanges { try write() }
+        try database.adopt(
+            snapshot, deviceId: try database.deviceId, serverURL: serverURL, identity: identity,
+            settings: try database.localSettings(), pending: try database.outbox())
+        try reload(from: database)
+        pulled()
+    }
+
+    public func identify(_ identity: SyncIdentity) throws {
+        try database?.setIdentity(identity)
+        self.identity = identity
     }
 
     public func signOut() throws {
@@ -110,6 +138,8 @@ public final class BudgetStore: BudgetStoring {
         savedBudget = nil
         awaitsPull = false
         budget = Self.emptyBudget
+        kasse = Kasse()
+        identity = nil
         hasUnsavedChanges = false
         lastSaveError = nil
         onReceive()
@@ -117,9 +147,11 @@ public final class BudgetStore: BudgetStoring {
 
     private func reload(from database: BudgetDatabase) throws {
         let received = try database.budget()
+        let receivedKasse = try database.kasse()
         savedBudget = received
-        guard received != budget else { return }
+        guard received != budget || receivedKasse != kasse else { return }
         budget = received
+        kasse = receivedKasse
         onReceive()
     }
 

@@ -17,6 +17,7 @@ extension Budget {
     mutating func addTransaction(_ input: Transaction, payeeName: String?) throws {
         var transaction = input
         transaction.ledBy = nil
+        transaction.kasseExpenseId = nil
         transaction.matchedTransactionId = nil
         transaction.transferTransactionId = nil
         transaction.transferSubtransactionId = nil
@@ -35,6 +36,7 @@ extension Budget {
         let previous = transactions[index]
         var transaction = input
         transaction.ledBy = previous.ledBy
+        transaction.kasseExpenseId = previous.kasseExpenseId
         transaction.matchedTransactionId = previous.matchedTransactionId
         transaction.transferTransactionId = previous.transferTransactionId
         transaction.transferSubtransactionId = previous.transferSubtransactionId

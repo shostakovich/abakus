@@ -1,0 +1,93 @@
+import AbakusCore
+import Foundation
+import Testing
+
+@testable import AbakusUI
+
+@MainActor
+@Suite struct KasseAreaTests {
+    private let fixture = RegisterFixture()
+    private let anna = SyncIdentity(participantId: "0190abcd-0000-7000-8000-000000000001", ownsBudget: true)
+    private let kasse = Kasse(expenses: [
+        KasseExpense(id: "a", title: "Bäcker", date: DateWithoutTime(year: 2026, month: 11, day: 2), amount: 4.5),
+        KasseExpense(id: "b", title: "Hotel", date: DateWithoutTime(year: 2026, month: 11, day: 5), amount: 1200),
+    ])
+
+    private func app(_ identity: SyncIdentity?, defaults: MemorySettingsStorage? = nil) -> AppModel {
+        AppModel(
+            store: BudgetStore(budget: fixture.budget, kasse: kasse, identity: identity, today: { editDay }),
+            defaults: defaults)
+    }
+
+    @Test func theAreasFollowWhoSignedTheDeviceIn() {
+        #expect(app(nil).areas == [.finanzen])
+        #expect(app(SyncIdentity(participantId: nil, ownsBudget: true)).areas == [.finanzen])
+        #expect(app(anna).areas == [.finanzen, .kasse])
+        let participant = app(SyncIdentity(participantId: anna.participantId, ownsBudget: false))
+        #expect(participant.areas == [.kasse])
+        #expect(participant.navigation.selection == .kasseExpenses)
+    }
+
+    @Test func ausgabenListsTheExpensesNewestFirstWithTitleDateAndAmount() {
+        #expect(
+            app(anna).kasse.rows.map { [$0.title, $0.dateText, $0.amountText] } == [
+                ["Hotel", "05.11.2026", "1.200,00\u{a0}€"], ["Bäcker", "02.11.2026", "4,50\u{a0}€"],
+            ])
+    }
+
+    @Test func theMacSwitchesToTheKasseAndBackToWhereFinanzenWasLeft() {
+        let app = app(anna)
+        app.navigation.selection = .account(fixture.tagesgeld)
+
+        app.switchArea(to: .kasse)
+        #expect(app.navigation.selection == .kasseExpenses)
+        #expect(app.area == .kasse)
+        #expect(!app.showsRegister)
+        #expect(app.selectionTitle == "Ausgaben")
+
+        app.switchArea(to: .finanzen)
+        #expect(app.navigation.selection == .account(fixture.tagesgeld))
+    }
+
+    @Test func theMacOpensOnTheKasseWhereItWasLeft() {
+        let defaults = MemorySettingsStorage()
+        app(anna, defaults: defaults).switchArea(to: .kasse)
+        #expect(app(anna, defaults: defaults).navigation.selection == .kasseExpenses)
+        #expect(app(nil, defaults: defaults).navigation.selection != .kasseExpenses)
+    }
+
+    @Test func theDockHoldsTheShownAreasTabsAndTheSettings() {
+        let app = app(anna)
+        let tabs = TouchNavigation(app: app)
+        #expect(tabs.tabs == [.budget, .accounts, .settings])
+        tabs.select(.accounts)
+
+        tabs.switchArea(to: .kasse)
+        #expect(tabs.tab == .kasseExpenses)
+        #expect(tabs.tabs == [.kasseExpenses, .settings])
+        #expect(app.navigation.selection == .kasseExpenses)
+        #expect(!tabs.canAddTransaction)
+
+        tabs.select(.settings)
+        #expect(tabs.area == .kasse)
+        tabs.switchArea(to: .finanzen)
+        #expect(tabs.tab == .accounts)
+        tabs.goToBudget()
+        #expect(tabs.area == .finanzen)
+        #expect(tabs.tab == .budget)
+    }
+
+    @Test func theTabsOpenInTheAreaLastShown() {
+        let defaults = MemorySettingsStorage()
+        do {
+            let tabs = TouchNavigation(app: app(anna, defaults: defaults))
+            tabs.switchArea(to: .kasse)
+            tabs.select(.settings)
+        }
+        let tabs = TouchNavigation(app: app(anna, defaults: defaults))
+        #expect(tabs.tab == .settings)
+        #expect(tabs.area == .kasse)
+        let owner = TouchNavigation(app: app(nil, defaults: defaults))
+        #expect(owner.area == .finanzen)
+    }
+}

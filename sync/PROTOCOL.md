@@ -267,9 +267,11 @@ Abakus is the OAuth 2.1 authorization server of the apps (ADR 0026); its metadat
    `code_verifier` and, optionally, `redirect_uri`. A code is single use and lives 60 seconds; a failed exchange
    uses it up and the sign-in starts over.
 4. The answer is JSON: `access_token` (valid for `expires_in`, 3600 seconds), `token_type` `Bearer`,
-   `refresh_token` (valid for 90 days) and `device_id`, the device id the app writes its clocks with.
+   `refresh_token` (valid for 90 days), `device_id`, the device id the app writes its clocks with, and who the app
+   is: `participant_id`, the user's active participant of the Kasse or `null`, and `budget_owner`, whether the user
+   owns the budget. The app shows the Kasse with a participant and Finanzen to the budget owner.
 5. Before the access token runs out the app posts `grant_type=refresh_token`, `client_id` and `refresh_token` and
-   gets new tokens of both kinds; the earlier ones stop working. Each refresh token works once: using one again
+   gets new tokens of both kinds, answered as above; the earlier ones stop working. Each refresh token works once: using one again
    signs the device out, as someone else may hold it. A device whose refresh fails signs in again, as a new device.
 6. The app's own sign-out posts `client_id` and `token` (its access or refresh token) to `/oauth/revoke` (RFC 7009),
    which signs the device out and answers 200 for any token, also one that does not hold; another `client_id` gets
@@ -318,9 +320,9 @@ refuses the push with 400 and `{"error": "invalid_request", "detail": …}`.
 
 ### Snapshot
 
-`GET /api/snapshot` answers a newly signed-in device with every synced row of the user, and of the group while the
-user is an active participant, tombstones included, and the cursor to sync after; a table the device gets no rows of
-is an empty list. The internal group and its Ready to Assign category are always among them, the server
+`GET /api/snapshot` answers a device that signs in, or reloads, with every synced row of the user, and of the group
+while the user is an active participant, tombstones included, and the cursor to sync after; a table the device gets
+no rows of is an empty list. The internal group and its Ready to Assign category are always among them, the server
 creating them first, so every device has the server's ids:
 
 ```json
@@ -330,6 +332,11 @@ creating them first, so every device has the server's ids:
 
 `fields` holds every synced column of the row, `clocks` the clock of each field's value; a field without one has
 never been changed through a message, so any message for it is newer.
+
+An app updated to hold tables or columns it ignored so far loads a fresh snapshot at its next sync, as their
+messages went past its cursor unread: it adopts the snapshot in place of its rows and keeps its unsent changes in its
+outbox, to send them as before. An app signed in before the token answer named who it is refreshes its tokens first.
+So the apps took the Kasse's tables and `transactions.kasse_expense_id`.
 
 ## Shared cases
 

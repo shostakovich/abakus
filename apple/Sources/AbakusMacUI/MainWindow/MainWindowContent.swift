@@ -33,7 +33,8 @@ public struct MainWindowContent: View {
     private var budgetWindow: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView(
-                model: model.sidebar, onAddAccount: model.accounts.addAccountClicked,
+                model: model.sidebar, areas: model.areas, onSwitchArea: model.switchArea,
+                onAddAccount: model.accounts.addAccountClicked,
                 onEditAccount: model.accounts.editAccountRequested
             )
             // A column width only takes effect on the column's root view.
@@ -72,6 +73,8 @@ struct MainPanel: View {
     var body: some View {
         if model.navigation.selection == .budget {
             BudgetView(model: model.budget)
+        } else if model.navigation.selection == .kasseExpenses {
+            KasseExpensesView(model: model.kasse)
         } else if model.showsRegister {
             RegisterView(model: model.register)
         } else {

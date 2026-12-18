@@ -111,9 +111,9 @@ public final class BudgetSync {
             let request = SignInRequest()
             let callback = try await authorize(request.authorizeURL(server: server.url, deviceName: deviceName))
             let code = try request.code(from: callback)
-            let signedIn = try await server.exchange(code: code, verifier: request.verifier, now: now())
-            let snapshot = try await server.snapshot(accessToken: signedIn.accessToken)
-            try adopt(snapshot, from: server.url, as: signedIn)
+            let grant = try await server.exchange(code: code, verifier: request.verifier, now: now())
+            let snapshot = try await server.snapshot(accessToken: grant.tokens.accessToken)
+            try adopt(snapshot, from: server.url, as: grant)
         } catch SignInError.cancelled {
         } catch {
             signInError = Self.signInMessage(for: error)
@@ -121,12 +121,14 @@ public final class BudgetSync {
     }
 
     /// Unsent changes go out again under the new device when it signs in anew to the same server.
-    private func adopt(_ snapshot: SyncSnapshot, from url: URL, as signedIn: SyncTokens) throws {
+    private func adopt(_ snapshot: SyncSnapshot, from url: URL, as grant: SyncGrant) throws {
+        let signedIn = grant.tokens
         let previousDevice = try database.deviceId
         let sameServer = try database.serverURL == url
         let pending = previousDevice != BudgetDatabase.unsignedDevice && sameServer ? try database.outbox() : []
         try? database.backUpBeforeSignIn()
-        try store.adopt(snapshot, deviceId: signedIn.deviceId, serverURL: url, pending: pending)
+        try store.adopt(
+            snapshot, deviceId: signedIn.deviceId, serverURL: url, identity: grant.identity, pending: pending)
         try tokenStore.save(signedIn)
         tokens = signedIn
         failures = 0
@@ -230,6 +232,7 @@ public final class BudgetSync {
             try database.restampFutureClocks(now: now())
             clockRefusedAt = nil
         }
+        if try database.isSnapshotDue { try await reloadSnapshot(from: server) }
         let cursor = try database.cursor
         let device = tokens?.deviceId
         var refusal: SyncError?
@@ -252,6 +255,20 @@ public final class BudgetSync {
         if refusal != nil { return .failed }
         if answer.more { return .synced(quiet: false) }
         return .synced(quiet: sent.isEmpty && answer.messages.isEmpty)
+    }
+
+    /// The outbox is read only once the snapshot has come, so a command made meanwhile goes out too.
+    private func reloadSnapshot(from server: AbakusServer) async throws {
+        let device = tokens?.deviceId
+        let snapshot: SyncSnapshot
+        do {
+            let tokens = try await store.identity == nil ? refreshedTokens(server) : freshTokens(server)
+            snapshot = try await server.snapshot(accessToken: tokens.accessToken)
+        } catch SyncError.invalidToken {
+            snapshot = try await server.snapshot(accessToken: refreshedTokens(server).accessToken)
+        }
+        guard self.tokens?.deviceId == device else { throw CancellationError() }
+        try store.reload(snapshot)
     }
 
     private func exchange(pushing: Bool, after cursor: Int, with server: AbakusServer) async throws
@@ -291,11 +308,13 @@ public final class BudgetSync {
         guard let tokens else { throw SyncError.invalidGrant }
         let refresh = Task {
             defer { refreshing = nil }
-            var refreshed = try await server.refresh(tokens, now: now())
+            let grant = try await server.refresh(tokens, now: now())
             guard self.tokens == tokens else { throw CancellationError() }
+            var refreshed = grant.tokens
             refreshed.deviceId = tokens.deviceId
             self.tokens = refreshed
             try tokenStore.save(refreshed)
+            try store.identify(grant.identity)
             return refreshed
         }
         refreshing = refresh

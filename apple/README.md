@@ -1,8 +1,10 @@
 # Abakus for the Mac, iPhone and iPad
 
 A native SwiftUI client of the Abakus budget for macOS and iOS (ADR 0029 in [`../DECISIONS.md`](../DECISIONS.md)),
-with the budget, the account registers and the payees: on the Mac in one window with a sidebar, on the iPhone and
-the iPad in tabs (Budget, Konten, Einstellungen). It follows Abakus's budget rules and speaks German with Abakus's
+with the budget, the account registers and the payees, and the Kasse's expenses: on the Mac in one window with a
+sidebar, on the iPhone and the iPad in tabs (Budget, Konten, Einstellungen; in the Kasse Ausgaben, Einstellungen).
+A device holds the areas of who signed it in, Finanzen for the budget owner and the Kasse for a participant; with
+both, the top of the Mac's sidebar and a menu leading each tab's navigation bar switch them. It follows Abakus's budget rules and speaks German with Abakus's
 terms ([`../CONTEXT.md`](../CONTEXT.md)). Commands below run in this folder.
 
 - Targets: `AbakusCore` (model, store, persistence, formatting), `AbakusUI` (view models, theme and the views that
@@ -14,7 +16,9 @@ terms ([`../CONTEXT.md`](../CONTEXT.md)). Commands below run in this folder.
 ## Setup
 
 - Run the app: `swift run Abakus`. The budget lives in SQLite, `~/Library/Application Support/Abakus/budget.sqlite`,
-  with Abakus's synced tables, the message log and its outbox, the field clocks and the sync state (ADR 0027).
+  with Abakus's synced tables, the Kasse's included, the message log and its outbox, the field clocks and the sync
+  state with who the device is (ADR 0027). An app updated to hold tables it skipped so far loads a fresh snapshot at
+  its next sync and keeps its unsent changes.
   `ABAKUS_DATABASE=<path>` uses another one. A database that cannot be
   opened stops the launch and stays untouched. The first save of each day keeps the database as it was as
   `budget.sqlite.bak`, and `budget.sqlite.lock` keeps a second copy of the app from opening the same budget. A
@@ -49,7 +53,7 @@ terms ([`../CONTEXT.md`](../CONTEXT.md)). Commands below run in this folder.
   Select All's `selectAll:`. `--ui <state>` opens a reconciliation, scheduler, account, payee settings or sign-in
   state through the view models (`rec-statement-dialog`, `rec-footer`, `sched-pane`, `sched-empty`, `sched-edit`,
   `sched-custom` with Eigene, `account-add`, `account-edit`, `account-close`, `closed-accounts`, `closed-account`,
-  `kasse` with the Kasse's account, `sign-in`, `payee-settings`, `payee-settings-multi`,
+  `kasse` with the Kasse's account, `kasse-expenses` with the Kasse's Ausgaben, `sign-in`, `payee-settings`, `payee-settings-multi`,
   `payee-settings-empty`, `payee-settings-category`); it runs before `--ops`, so both can be
   combined. Open sheets and alerts are drawn over the window.
 

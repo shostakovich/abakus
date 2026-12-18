@@ -151,7 +151,9 @@ defmodule AbakusWeb.OAuthController do
       token_type: "Bearer",
       expires_in: tokens.expires_in,
       refresh_token: tokens.refresh_token,
-      device_id: tokens.device_id
+      device_id: tokens.device_id,
+      participant_id: tokens.participant_id,
+      budget_owner: tokens.budget_owner
     })
   end
 

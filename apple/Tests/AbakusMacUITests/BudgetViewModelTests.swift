@@ -333,7 +333,7 @@ import Testing
         let first = BudgetViewSettings(budget: BudgetSettings(storage: storage, budgetKey: "A"), app: storage)
         let second = BudgetViewSettings(budget: BudgetSettings(storage: storage, budgetKey: "B"), app: storage)
         first.lastSelectedMonth = day("2023-05-01")
-        first.opensOnBudget = true
+        first.shown(.budget)
         first.isHeaderExpanded = false
         #expect(storage.string(forKey: "lastSelectedMonth|A") == "2023-05")
         #expect(storage.string(forKey: "lastTabShown|A") == "Budget")

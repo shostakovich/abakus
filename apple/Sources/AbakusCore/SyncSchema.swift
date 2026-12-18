@@ -25,7 +25,10 @@ public struct SyncTable: Sendable {
         columns.first { $0.name == name }
     }
 
-    public static let all: [SyncTable] = [
+    public static let all = budget + kasse
+
+    /// The user's tables, which hold the budget.
+    public static let budget: [SyncTable] = [
         SyncTable(
             "accounts",
             [
@@ -80,6 +83,7 @@ public struct SyncTable: Sendable {
                 boolean("approved", false), text("source", "manual"), text("deleted_at"), text("scheduled_date"),
                 text("led_by"), text("payee_id"), text("category_id"), text("transfer_transaction_id"),
                 text("transfer_subtransaction_id"), text("matched_transaction_id"), text("scheduled_transaction_id"),
+                text("kasse_expense_id"),
             ]),
         SyncTable(
             "subtransactions", parent: ("transactions", "transaction_id"),
@@ -87,6 +91,39 @@ public struct SyncTable: Sendable {
                 text("transaction_id"), integer("position", 0), integer("amount"), text("memo"), text("deleted_at"),
                 text("category_id"), text("payee_id"), text("transfer_transaction_id"),
             ]),
+    ]
+
+    /// The group's tables, and the budget owner's row of a reimbursement's account, which only the Kasse reads.
+    public static let kasse: [SyncTable] = [
+        SyncTable("kasse_settings", [text("group_name")]),
+        SyncTable("kasse_participants", [text("name"), text("archived_at")]),
+        SyncTable(
+            "kasse_categories", [text("name"), integer("position", 0), text("archived_at"), text("deleted_at")]),
+        SyncTable("kasse_manual_rates", [text("currency"), text("date"), text("rate"), text("deleted_at")]),
+        SyncTable(
+            "kasse_recurring_expenses",
+            [
+                text("template"), text("frequency"), text("start_date"), text("next_date"), boolean("active", true),
+                text("created_by_id"), text("deleted_at"),
+            ]),
+        SyncTable(
+            "kasse_expenses",
+            [
+                text("title", ""), text("date"), text("category_id"), text("paid_by_id"), text("notes", ""),
+                boolean("reimbursement", false), text("split_mode", "equal"), integer("amount_cents"),
+                integer("original_amount"), text("original_currency", "EUR"), text("fx_rate"), text("fx_source"),
+                text("recurring_expense_id"), text("deleted_at"),
+            ]),
+        SyncTable(
+            "kasse_expense_shares",
+            [
+                text("expense_id"), text("participant_id"), integer("weight"), integer("amount_cents"),
+                text("deleted_at"),
+            ]),
+        SyncTable(
+            "kasse_activities",
+            [text("actor_id"), text("action"), text("expense_id"), text("details"), text("inserted_at")]),
+        SyncTable("kasse_reimbursement_accounts", [text("expense_id"), text("account_id"), text("deleted_at")]),
     ]
 
     public static func named(_ name: String) -> SyncTable? {

@@ -67,7 +67,8 @@ defmodule Abakus.Devices do
 
   @doc """
   Exchanges an authorization code with its PKCE verifier for the device's tokens: `{:ok, tokens}` with
-  `access_token`, `refresh_token`, `expires_in` and `device_id`, else `{:error, :invalid_grant}`. A code is used up
+  `access_token`, `refresh_token`, `expires_in`, `device_id`, and who the app is: `participant_id`, the user's active
+  participant or nil, and `budget_owner`, else `{:error, :invalid_grant}`. A code is used up
   by its first exchange, which signs the device out again when it fails.
   """
   def exchange_code(client_id, code, verifier) when is_binary(code) and is_binary(verifier) do
@@ -78,6 +79,7 @@ defmodule Abakus.Devices do
         device
         |> Ecto.Changeset.change(signed_in_at: DateTime.utc_now())
         |> Repo.update!()
+        |> Repo.preload(:user)
         |> issue_tokens()
       else
         nil -> {:error, :invalid_grant}
@@ -150,7 +152,7 @@ defmodule Abakus.Devices do
             where: t.device_id == ^token.device_id and t.context == "app_access"
         )
 
-        Device |> Repo.get!(token.device_id) |> issue_tokens()
+        Device |> Repo.get!(token.device_id) |> Repo.preload(:user) |> issue_tokens()
 
       true ->
         sign_out_device(token.device_id)
@@ -168,7 +170,7 @@ defmodule Abakus.Devices do
     count == 1
   end
 
-  defp issue_tokens(device) do
+  defp issue_tokens(%Device{user: user} = device) do
     {access, access_token} = UserToken.build_app_token(device, "app_access")
     {refresh, refresh_token} = UserToken.build_app_token(device, "app_refresh")
     Repo.insert!(access_token)
@@ -179,9 +181,14 @@ defmodule Abakus.Devices do
        access_token: access,
        refresh_token: refresh,
        expires_in: UserToken.app_access_validity_in_seconds(),
-       device_id: device.id
+       device_id: device.id,
+       participant_id: user |> Participants.for_user() |> participant_id(),
+       budget_owner: user.budget_owner
      }}
   end
+
+  defp participant_id(nil), do: nil
+  defp participant_id(participant), do: participant.id
 
   defp sign_out_device(device_id) do
     Repo.delete_all(from d in Device, where: d.id == ^device_id)

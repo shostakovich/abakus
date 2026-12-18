@@ -8,11 +8,13 @@ extension AppModel {
     /// View › "Zu den Konten": back from Budget to the register last shown.
     public func goToAccounts() {
         guard !navigation.selection.showsRegister else { return }
-        let last = lastRegisterSelection.flatMap { selection -> SidebarSelection? in
-            if case .account(let id) = selection, store.budget.account(withId: id) == nil { return nil }
-            return selection
-        }
-        navigation.selection = last ?? Self.defaultSelection(in: store.budget)
+        navigation.selection = lastRegisterSelection.flatMap(stillShown) ?? Self.defaultSelection(in: store.budget)
+    }
+
+    /// An account deleted meanwhile shows no more.
+    func stillShown(_ selection: SidebarSelection) -> SidebarSelection? {
+        if case .account(let id) = selection, store.budget.account(withId: id) == nil { return nil }
+        return selection
     }
 
     /// iPhone and iPad: a sheet of the budget or the register is up; the app's sheets wait until it is gone.

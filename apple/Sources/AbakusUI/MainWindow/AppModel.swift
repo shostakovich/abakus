@@ -14,6 +14,7 @@ public final class AppModel {
     public let sidebar: SidebarViewModel
     public let register: RegisterViewModel
     public let budget: BudgetViewModel
+    public let kasse: KasseExpensesViewModel
     public let accounts: AccountsController
     public let dialogs = DialogStack()
     public internal(set) var payeeSettings: PayeeSettingsModel?
@@ -26,6 +27,7 @@ public final class AppModel {
     @ObservationIgnored private let saveErrorId = UUID()
     @ObservationIgnored private var lastDate: DateWithoutTime
     @ObservationIgnored var lastRegisterSelection: SidebarSelection?
+    @ObservationIgnored private var lastFinanzenSelection: SidebarSelection?
 
     public init(
         store: BudgetStore, selection: SidebarSelection? = nil,
@@ -37,12 +39,18 @@ public final class AppModel {
         let settings = defaults.map { BudgetSettings(storage: $0, store: store) }
         self.settings = settings
         let budgetSettings = BudgetViewSettings(budget: settings, app: defaults)
-        let initial = selection ?? (budgetSettings.opensOnBudget ? .budget : Self.defaultSelection(in: store.budget))
+        let areas = AppArea.available(to: store.identity)
+        let initial =
+            selection
+            ?? (areas.contains(.kasse) && (budgetSettings.opensOnKasse || !areas.contains(.finanzen))
+                ? .kasseExpenses : budgetSettings.opensOnBudget ? .budget : Self.defaultSelection(in: store.budget))
         navigation = NavigationState(selection: initial)
         if initial.showsRegister { lastRegisterSelection = initial }
+        if initial.area == .finanzen { lastFinanzenSelection = initial }
         sidebar = SidebarViewModel(store: store, navigation: navigation, defaults: defaults, budgetSettings: settings)
         register = RegisterViewModel(store: store, navigation: navigation, dialogs: dialogs)
         budget = BudgetViewModel(store: store, navigation: navigation, dialogs: dialogs, settings: budgetSettings)
+        kasse = KasseExpensesViewModel(store: store)
         if let settings { register.restoreViewStates(from: RegisterViewStateStore(settings: settings)) }
         sidebar.sync = sync
         sidebar.device = device
@@ -64,7 +72,23 @@ public final class AppModel {
             guard let self else { return }
             if old == .budget { budget.leave() }
             if new.showsRegister { lastRegisterSelection = new }
-            budgetSettings.opensOnBudget = new == .budget
+            if new.area == .finanzen { lastFinanzenSelection = new }
+            budgetSettings.shown(new)
+        }
+    }
+
+    /// The areas this device holds, by who signed it in; with more than one a switch tops the sidebar or the screen.
+    public var areas: [AppArea] { AppArea.available(to: store.identity) }
+
+    public var area: AppArea { navigation.selection.area }
+
+    /// Finanzen comes back where it was left.
+    public func switchArea(to area: AppArea) {
+        guard area != self.area else { return }
+        switch area {
+        case .finanzen:
+            navigation.selection = lastFinanzenSelection.flatMap(stillShown) ?? Self.defaultSelection(in: store.budget)
+        case .kasse: navigation.selection = .kasseExpenses
         }
     }
 
@@ -80,6 +104,7 @@ public final class AppModel {
         case .budget: "Budget"
         case .allAccounts: Account.allAccountsName
         case .account(let id): store.budget.account(withId: id)?.name ?? ""
+        case .kasseExpenses: KasseExpensesViewModel.title
         }
     }
 

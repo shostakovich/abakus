@@ -76,6 +76,20 @@ defmodule Abakus.DevicesTest do
       refute Enum.any?(stored, &(&1 in [access, refresh, code]))
     end
 
+    test "names the user's active participant and that the user owns the budget", c do
+      assert %{participant_id: nil, budget_owner: true} = sign_in_device(c.scope)
+
+      {:ok, participant} =
+        Participants.create_participant(Scope.system(), %{name: "Anna", email: c.scope.user.email})
+
+      tokens = sign_in_device(c.scope)
+      assert %{participant_id: id, budget_owner: true} = tokens
+      assert id == participant.id
+
+      assert {:ok, %{participant_id: ^id, budget_owner: true}} =
+               Devices.refresh(client().id, tokens.refresh_token)
+    end
+
     test "uses the code up, and a failed exchange signs the device out", c do
       verifier = verifier()
       {:ok, code} = Devices.authorize(c.scope, client(), "MacBook", challenge(verifier))

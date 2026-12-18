@@ -160,6 +160,15 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   what waits for approval; Einstellungen never shows the sync state as its symbol, only a red dot while the owner
   has to act (an error, signed out in the web). ⌘B and ⌘T switch tabs, ⌘, shows the settings, and the app opens on the tab last shown, the
   first time on the budget
+- Areas as on the web: a device signed in by a Kasse participant who owns the budget holds Finanzen and the Kasse,
+  else only the one it may use. The dock holds the shown area's tabs, then Einstellungen, which belongs to both:
+  Finanzen Budget and Konten with the "+", the Kasse Ausgaben (receipt) without it. With two
+  areas every tab root leads its navigation bar with the shown area's symbol (wallet.bifold, receipt) as a menu,
+  "Bereich wechseln", as the web's top bar does on phones: Finanzen and Kasse with the system's check mark before the
+  shown one. An area comes back on the tab it was left on, and the app opens in the area last shown; ⌘B and ⌘T
+  switch to Finanzen
+- Ausgaben: the group's expenses newest first, a row as two lines like a phone card: the title and the amount, then
+  the full date ("02.11.2026") in the secondary colour; "Noch keine Ausgaben." while there are none
 - Tab roots have inline titles, as the budget's month menu needs one
 - Labels end without the Mac's dialog ellipsis ("Konto bearbeiten", "Einstellungen", "Neue Kategorie"), in menus,
   buttons and the iPad's keyboard menu bar; an ellipsis that means "in progress" stays
@@ -247,6 +256,14 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   Calendar's (the number, Wochen or Monate), and "Löschen …" as a block of its own at the bottom
 - Without a sign-in only the sign-in screen shows: Abakus, a line that the budget lives on the user's Abakus server,
   the server field and "Anmelden"; signing out returns to it
+
+## Areas on the Mac
+
+- With two areas a segmented switch, Finanzen | Kasse, tops the sidebar above its entries, as on the web; with one
+  there is none. The Kasse's sidebar holds Ausgaben (receipt), without "Konto hinzufügen" in the footer. Finanzen
+  comes back on the entry it was left on, and the window opens on the area last shown
+- Ausgaben: one line per expense, the full date in the secondary colour, the title, the amount at the trailing
+  edge, newest first; "Noch keine Ausgaben." while there are none
 
 ## Register
 

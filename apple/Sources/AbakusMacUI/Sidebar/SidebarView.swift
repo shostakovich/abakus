@@ -2,20 +2,27 @@ import AbakusCore
 import AbakusUI
 import SwiftUI
 
+/// The shown area's entries, with a switch of the areas on top while there are two.
 public struct SidebarView: View {
     let model: SidebarViewModel
+    var areas: [AppArea] = [.finanzen]
+    var onSwitchArea: (AppArea) -> Void = { _ in }
     var onAddAccount: () -> Void = {}
     var onEditAccount: (String) -> Void = { _ in }
     @Environment(\.colorScheme) private var colorScheme
 
     public init(
-        model: SidebarViewModel, onAddAccount: @escaping () -> Void = {},
-        onEditAccount: @escaping (String) -> Void = { _ in }
+        model: SidebarViewModel, areas: [AppArea] = [.finanzen], onSwitchArea: @escaping (AppArea) -> Void = { _ in },
+        onAddAccount: @escaping () -> Void = {}, onEditAccount: @escaping (String) -> Void = { _ in }
     ) {
         self.model = model
+        self.areas = areas
+        self.onSwitchArea = onSwitchArea
         self.onAddAccount = onAddAccount
         self.onEditAccount = onEditAccount
     }
+
+    private var area: AppArea { model.navigation.selection.area }
 
     /// Where a popover stands while its sidebar row or header is not laid out: below the toolbar.
     static func fallbackAnchor(in proxy: GeometryProxy) -> CGRect {
@@ -25,23 +32,9 @@ public struct SidebarView: View {
     public var body: some View {
         ScrollViewReader { proxy in
             List(selection: selection) {
-                sections
-                ForEach(model.groupPanels) { panel in
-                    Section(isExpanded: expansion(of: panel.group)) {
-                        ForEach(panel.rows) { row in
-                            SidebarAccountRowView(row: row, showsBalance: model.isFullView)
-                                .tag(SidebarSelection.account(row.id))
-                                .id(SidebarSelection.account(row.id))
-                                .onSecondaryClick { _ in
-                                    onEditAccount(row.id)
-                                    return []
-                                }
-                                .anchorPreference(key: SidebarRowAnchorKey.self, value: .bounds) { [row.id: $0] }
-                        }
-                        .onMove { model.moveAccount(in: panel.group, from: $0, to: $1) }
-                    } header: {
-                        SidebarGroupHeader(panel: panel, showsTotal: model.isFullView)
-                    }
+                switch area {
+                case .finanzen: finanzen
+                case .kasse: kasse
                 }
             }
             .onChange(of: model.revealRequest) { _, request in
@@ -50,13 +43,57 @@ public struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .scrollContentBackground(.hidden)
+        .safeAreaInset(edge: .top, spacing: 0) {
+            if areas.count > 1 { areaSwitch }
+        }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            SidebarFooter(model: model, onAddAccount: onAddAccount)
+            SidebarFooter(model: model, onAddAccount: area == .finanzen ? onAddAccount : nil)
         }
         .environment(\.sidebarColors, colors)
         .environment(\.colorScheme, .dark)
         .background(colors.background)
         .toolbar(removing: .sidebarToggle)
+    }
+
+    private var areaSwitch: some View {
+        Picker(AppArea.switchTitle, selection: Binding(get: { area }, set: { onSwitchArea($0) })) {
+            ForEach(areas, id: \.self) { Text($0.title).tag($0) }
+        }
+        .pickerStyle(.segmented)
+        .labelsHidden()
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+    }
+
+    private var kasse: some View {
+        Label {
+            Text(KasseExpensesViewModel.title).lineLimit(1).foregroundStyle(colors.content)
+        } icon: {
+            SidebarIcon(systemName: "receipt")
+        }
+        .tag(SidebarSelection.kasseExpenses)
+    }
+
+    @ViewBuilder
+    private var finanzen: some View {
+        sections
+        ForEach(model.groupPanels) { panel in
+            Section(isExpanded: expansion(of: panel.group)) {
+                ForEach(panel.rows) { row in
+                    SidebarAccountRowView(row: row, showsBalance: model.isFullView)
+                        .tag(SidebarSelection.account(row.id))
+                        .id(SidebarSelection.account(row.id))
+                        .onSecondaryClick { _ in
+                            onEditAccount(row.id)
+                            return []
+                        }
+                        .anchorPreference(key: SidebarRowAnchorKey.self, value: .bounds) { [row.id: $0] }
+                }
+                .onMove { model.moveAccount(in: panel.group, from: $0, to: $1) }
+            } header: {
+                SidebarGroupHeader(panel: panel, showsTotal: model.isFullView)
+            }
+        }
     }
 
     @ViewBuilder

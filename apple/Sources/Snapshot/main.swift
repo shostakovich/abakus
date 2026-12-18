@@ -197,6 +197,11 @@ func render(_ options: SnapshotOptions) throws {
     } else if options.budget != nil {
         budget = try BudgetReference.budget(testEdits: options.testEdits)
         store = BudgetStore(budget: budget, today: { BudgetReference.today })
+    } else if options.ui == .kasseExpenses {
+        budget = SampleBudget.make(today: .today())
+        store = BudgetStore(
+            budget: budget, kasse: SampleBudget.kasse,
+            identity: SyncIdentity(participantId: "0190abcd-0000-7000-8000-000000000001", ownsBudget: true))
     } else {
         budget = SampleBudget.make(today: .today())
         store = BudgetStore(budget: budget)

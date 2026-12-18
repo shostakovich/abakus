@@ -381,7 +381,7 @@ extension Transaction {
             "category_id": .of(categoryId), "transfer_transaction_id": .of(transferTransactionId),
             "transfer_subtransaction_id": .of(transferSubtransactionId),
             "matched_transaction_id": .of(matchedTransactionId),
-            "scheduled_transaction_id": .of(scheduledTransactionId),
+            "scheduled_transaction_id": .of(scheduledTransactionId), "kasse_expense_id": .of(kasseExpenseId),
         ]
     }
 
@@ -393,7 +393,7 @@ extension Transaction {
             categoryId: resolve(row.text("category_id")), memo: row.text("memo"), amount: amount,
             cleared: row.enumValue("cleared") ?? .uncleared, approved: row.bool("approved") ?? false,
             source: row.enumValue("source") ?? .manual, ledBy: row.enumValue("led_by"),
-            transferTransactionId: row.text("transfer_transaction_id"),
+            kasseExpenseId: row.text("kasse_expense_id"), transferTransactionId: row.text("transfer_transaction_id"),
             transferSubtransactionId: row.text("transfer_subtransaction_id"),
             matchedTransactionId: row.text("matched_transaction_id"),
             scheduledTransactionId: row.text("scheduled_transaction_id"), scheduledDate: row.date("scheduled_date"))
