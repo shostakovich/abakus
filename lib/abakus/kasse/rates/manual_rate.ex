@@ -57,6 +57,25 @@ defmodule Abakus.Kasse.Rates.ManualRate do
     end
   end
 
+  @doc """
+  Whether a rate a device wrote, with its id, currency and day, is one the changeset could have made, its rate as
+  the database holds it, a binary64 float.
+  """
+  def well_formed?(id, %{currency: currency, date: %Date{} = date, rate: %Decimal{} = rate})
+      when is_binary(currency) do
+    currency != "EUR" and Currency.valid?(currency) and
+      id == Ids.kasse_manual_rate(currency, date) and stored_in_range?(rate)
+  end
+
+  def well_formed?(_id, _fields), do: false
+
+  defp stored_in_range?(rate) do
+    stored = Decimal.to_float(rate)
+    stored > 0 and stored <= @max_rate
+  rescue
+    _out_of_range in [Decimal.Error, ArgumentError] -> false
+  end
+
   defp put_id(%Ecto.Changeset{valid?: true} = changeset),
     do:
       put_change(

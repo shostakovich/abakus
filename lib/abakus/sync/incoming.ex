@@ -230,7 +230,7 @@ defmodule Abakus.Sync.Incoming do
 
   defp group_rows(rows, scope) do
     if Sync.group?(scope),
-      do: rows |> Enum.map(&elem(&1, 0)) |> Kasse.Incoming.writable() |> MapSet.new(),
+      do: rows |> Kasse.Incoming.writable() |> MapSet.new(),
       else: MapSet.new()
   end
 

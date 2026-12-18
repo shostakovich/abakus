@@ -336,6 +336,85 @@ defmodule Abakus.Sync.KasseDevicesTest do
     end
   end
 
+  describe "a row that is not well formed" do
+    test "is dropped when new, a manual rate the database cannot hold included", %{h: h} do
+      usd = fn date -> Ids.kasse_manual_rate("USD", date) end
+      expense = create!(equal(h, "Markt", 3000, "2026-11-02", h.anna, [h.anna, h.ben]), h.anna)
+      stray = Ids.generate()
+
+      rates = [
+        {usd.(~D[2026-11-01]), "USD", "2026-11-01", "1E+400"},
+        {usd.(~D[2026-11-02]), "USD", "2026-11-02", "1E-400"},
+        {usd.(~D[2026-11-03]), "USD", "2026-11-03", "1000000001"},
+        {usd.(~D[2026-11-04]), "USD", "2026-11-04", "0"},
+        {Ids.kasse_manual_rate("usd", ~D[2026-11-05]), "usd", "2026-11-05", "1.1"},
+        {Ids.kasse_manual_rate("EUR", ~D[2026-11-06]), "EUR", "2026-11-06", "1.0"},
+        {usd.(~D[2026-11-08]), "USD", "2026-11-07", "1.1"}
+      ]
+
+      mac =
+        h.anna
+        |> device("mac")
+        |> SyncDevice.write(
+          [
+            {"kasse_settings", Ids.generate(), %{group_name: "WG"}},
+            {"kasse_expense_shares", stray,
+             %{
+               expense_id: expense.id,
+               participant_id: h.cleo,
+               weight: 1,
+               amount_cents: 0,
+               deleted_at: nil
+             }}
+            | for {id, currency, date, rate} <- rates do
+                {"kasse_manual_rates", id,
+                 %{currency: currency, date: date, rate: rate, deleted_at: nil}}
+              end
+          ],
+          at(1)
+        )
+        |> SyncDevice.sync()
+
+      ids = [stray | Enum.map(rates, &elem(&1, 0))]
+      assert mac.outbox == []
+      refute Repo.exists?(from m in Message, where: m.row_id in ^ids)
+      assert Rates.list_manual_rates(Scope.system()) == []
+      assert Settings.group_name(Scope.system()) != "WG"
+      assert %{tables: %{"kasse_manual_rates" => []}} = Sync.snapshot(scope_of(h.anna))
+    end
+
+    test "is refused when stored, and the device converges back", %{h: h} do
+      {:ok, rate} =
+        Rates.put_manual_rate(scope_of(h.anna), %{
+          currency: "USD",
+          date: ~D[2026-11-01],
+          rate: "1.1"
+        })
+
+      expense = create!(equal(h, "Markt", 3000, "2026-11-02", h.anna, [h.anna, h.ben]), h.anna)
+      share = Ids.kasse_expense_share(expense.id, h.ben)
+
+      mac =
+        h.anna
+        |> device("mac")
+        |> SyncDevice.write(
+          [
+            {"kasse_manual_rates", rate.id, %{rate: "1E+400"}},
+            {"kasse_expense_shares", share, %{participant_id: h.cleo}}
+          ],
+          at(1)
+        )
+        |> SyncDevice.sync()
+
+      assert [%{rate: rate_now}] = Rates.list_manual_rates(Scope.system())
+      assert Decimal.equal?(rate_now, Decimal.new("1.1"))
+      assert Repo.get!(ExpenseShare, share).participant_id == h.ben
+      assert %{tables: %{"kasse_manual_rates" => [_rate]}} = Sync.snapshot(scope_of(h.anna))
+      SyncDevice.assert_converged(mac, Abakus.Kasse.Rates.ManualRate, rate.id)
+      SyncDevice.assert_converged(mac, ExpenseShare, share)
+    end
+  end
+
   describe "a recurring expense from a device" do
     setup %{h: h} do
       %{rule: Ids.generate(), rent: Ids.generate(), iphone: device(h.ben, "iphone")}

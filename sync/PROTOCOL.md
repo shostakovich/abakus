@@ -243,9 +243,13 @@ of them is synced. An activity entry's `inserted_at` is its moment.
   `recurring_expense_id` only to set up a recurring expense from it: to a rule whose `start_date` is the expense's
   date.
 
-The server applies a device's messages for the group's tables field by field like the budget's. It drops a
-message for a participant it does not have, and it refuses, storing it like an older one and writing the field's
-current value again, a message for an activity entry it has already, for a category's `deleted_at`, for a
+The server applies a device's messages for the group's tables field by field like the budget's. It drops the
+messages for a participant it does not have, for a settings row with another id than above, and for a new share or
+manual rate that is not well formed: a share whose id is not named after its `expense_id` and `participant_id`, a rate
+whose id is not named after its `currency` and `date`, whose `currency` is not three capital letters or is `EUR`, or
+whose `rate`, as a binary64 float, is not above 0 and at most 1 000 000 000. It refuses, storing it like an older one
+and writing the field's current value again, a message that would make a stored share or manual rate so, a message
+for an activity entry it has already, for a category's `deleted_at`, for a
 participant's `name` that another participant has (regardless of ASCII case) or that two get in one push, and for an
 expense's `recurring_expense_id` other than above, or one that with its `date` would give a rule two expenses on one
 date. After applying the messages it writes like any writer:

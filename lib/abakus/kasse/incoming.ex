@@ -4,10 +4,12 @@ defmodule Abakus.Kasse.Incoming do
   `Abakus.Sync.Incoming`, which applies them field by field like the budget's from the devices of active
   participants.
 
-  Only the server adds participants: a message for a participant the server does not have is dropped. A device may
-  not change an activity entry it did not create, delete a category, give a participant a name another one has,
-  nor make an expense an occurrence of a recurring expense, unless it is the first one, the expense the rule was set
-  up from; such a message is refused, and the server writes the field again.
+  Only the server adds participants: a message for a participant the server does not have is dropped, and so are
+  those of a settings row with another id than the Kasse's and of a new share or manual rate that is not well formed.
+  A device may not make a stored share or manual rate so, change an activity entry it did not create, delete a
+  category, give a participant a name another one has, nor make an expense an occurrence of a recurring expense,
+  unless it is the first one, the expense the rule was set up from; such a message is refused, and the server writes
+  the field again.
 
   Afterwards the server, writing like any writer: names the device's participant as the actor of its new activity
   entries; makes the shares agree with the expense's winning money block (ADR 0034), deleting a live share an older
@@ -22,30 +24,74 @@ defmodule Abakus.Kasse.Incoming do
 
   import Ecto.Query
 
+  alias Abakus.{Ids, Repo, Sync}
   alias Abakus.Kasse.{Activities, BudgetLink, Categories, Expenses, Participants}
   alias Abakus.Kasse.Activities.Activity
   alias Abakus.Kasse.BudgetLink.ReimbursementAccount
   alias Abakus.Kasse.Categories.Category
   alias Abakus.Kasse.Expenses.{Expense, ExpenseShare}
   alias Abakus.Kasse.Participants.Participant
+  alias Abakus.Kasse.Rates.ManualRate
   alias Abakus.Kasse.Recurring.{Job, RecurringExpense}
-  alias Abakus.{Repo, Sync}
+  alias Abakus.Kasse.Settings.Setting
   alias Abakus.Sync.{FieldClock, Message, Tables}
   alias Abakus.Users.Scope
 
-  @doc "The rows `{schema, id}` of the group a device may write: all but participants the server does not have."
+  @doc """
+  The rows `{schema, id}` of the group a device may write, from its messages by row: all but participants the server
+  does not have, a settings row with another id than the Kasse's, and a new share or manual rate that is not
+  well formed (`well_formed?/3`).
+  """
   def writable(rows) do
-    participants = for {Participant, id} <- rows, do: id
+    stored = stored_ids(rows, [Participant, ExpenseShare, ManualRate])
 
-    known =
-      MapSet.new(
-        in_chunks(
-          participants,
-          &Repo.all(from p in Participant, where: p.id in ^&1, select: p.id)
-        )
-      )
+    for {{schema, id} = row, messages} <- rows,
+        writable?(schema, id, MapSet.member?(stored, row), messages),
+        do: row
+  end
 
-    Enum.filter(rows, fn {schema, id} -> schema != Participant or MapSet.member?(known, id) end)
+  defp writable?(Participant, _id, stored?, _messages), do: stored?
+  defp writable?(Setting, id, _stored?, _messages), do: id == Ids.kasse_settings()
+
+  defp writable?(schema, id, false, messages) when schema in [ExpenseShare, ManualRate],
+    do: well_formed?(schema, id, newest(messages))
+
+  defp writable?(_schema, _id, _stored?, _messages), do: true
+
+  defp stored_ids(rows, schemas) do
+    for schema <- schemas,
+        ids = for({{^schema, id}, _messages} <- rows, do: id),
+        id <- in_chunks(ids, &Repo.all(from r in schema, where: r.id in ^&1, select: r.id)),
+        into: MapSet.new(),
+        do: {schema, id}
+  end
+
+  defp newest(messages) do
+    messages
+    |> Enum.sort_by(& &1.clock)
+    |> Map.new(&{&1.field, &1.decoded})
+  end
+
+  # A share's and a manual rate's ids are named after their keys, and the database holds a rate as a float.
+  defp well_formed?(ExpenseShare, id, %{expense_id: expense, participant_id: participant})
+       when is_binary(expense) and is_binary(participant),
+       do: id == Ids.kasse_expense_share(expense, participant)
+
+  defp well_formed?(ExpenseShare, _id, _fields), do: false
+  defp well_formed?(ManualRate, id, fields), do: ManualRate.well_formed?(id, fields)
+
+  @keys %{ExpenseShare => [:expense_id, :participant_id], ManualRate => [:currency, :date, :rate]}
+
+  defp malformed(rows) do
+    for {schema, keys} <- @keys,
+        ids = for({{^schema, id}, _messages} <- rows, do: id),
+        row <- in_chunks(ids, &Repo.all(from r in schema, where: r.id in ^&1)),
+        messages = Map.fetch!(rows, {schema, row.id}),
+        fields = Map.merge(Map.take(row, keys), newest(messages)),
+        not well_formed?(schema, row.id, fields),
+        %{field: field} = message <- messages,
+        field in keys,
+        do: message
   end
 
   @doc "Sorts the messages, the newest one of each field, into `{applied, refused}`."
@@ -56,7 +102,7 @@ defmodule Abakus.Kasse.Incoming do
       |> Enum.group_by(&{&1.schema, &1.row_id})
 
     refused =
-      [&changed_entries/1, &category_deletions/1, &taken_names/1, &occurrences/1]
+      [&changed_entries/1, &category_deletions/1, &taken_names/1, &occurrences/1, &malformed/1]
       |> Enum.flat_map(& &1.(rows))
       |> MapSet.new(&field/1)
 
