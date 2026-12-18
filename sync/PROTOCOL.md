@@ -209,8 +209,9 @@ of them is synced. An activity entry's `inserted_at` is its moment.
   expense's `template` is one value, the expense as entered without its date, and wins whole: the text of
   `{"title", "category_id", "paid_by_id", "notes", "reimbursement", "split_mode", "amount_cents",
   "original_amount", "original_currency", "fx_rate", "fx_source", "parts": [{"participant_id", "weight"}]}`, its
-  `fx_rate` decimal text too. An activity entry's `details` is the text of an object with those of `title`, `amount_cents`,
-  `changes` (a list of `{"field", "old", "new"}`, as shown) and `text` that apply.
+  `fx_rate` decimal text too. An activity entry's `details` is the text of an object with those of `title`,
+  `amount_cents`, `changes` (a list of `{"field", "old", "new"}`, as shown) and `text` that apply, texts or `null`
+  but for the integer `amount_cents`; details of another shape refuse the push.
 - **An expense's money wins as one block** (ADR 0034). A change of `paid_by_id`, `reimbursement`, `amount_cents`,
   `original_amount`, `original_currency`, `fx_rate`, `fx_source`, `split_mode` or a share writes all of these fields
   and the `weight`, `amount_cents` and `deleted_at` of every share row of the expense, the deleted ones included,

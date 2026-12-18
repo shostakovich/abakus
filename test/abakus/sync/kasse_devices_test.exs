@@ -7,7 +7,18 @@ defmodule Abakus.Sync.KasseDevicesTest do
 
   alias Abakus.{Ids, Ledger, Sync, SyncDevice}
   alias Abakus.Kasse.Activities.Activity
-  alias Abakus.Kasse.{BudgetLink, Categories, Expenses, Participants, Rates, Recurring, Settings}
+
+  alias Abakus.Kasse.{
+    Activities,
+    BudgetLink,
+    Categories,
+    Expenses,
+    Participants,
+    Rates,
+    Recurring,
+    Settings
+  }
+
   alias Abakus.Kasse.Categories.Category
   alias Abakus.Kasse.Expenses.{Expense, ExpenseShare}
   alias Abakus.Kasse.Participants.Participant
@@ -413,6 +424,50 @@ defmodule Abakus.Sync.KasseDevicesTest do
       SyncDevice.assert_converged(mac, Abakus.Kasse.Rates.ManualRate, rate.id)
       SyncDevice.assert_converged(mac, ExpenseShare, share)
     end
+  end
+
+  test "an activity entry's details of another shape refuse the push, and the log still loads", %{
+    h: h
+  } do
+    for details <- [
+          ~s({"title":{"a":1}}),
+          ~s({"title":"t","amount_cents":"x"}),
+          ~s({"text":1}),
+          ~s({"changes":"x"}),
+          ~s({"changes":["x"]}),
+          ~s({"changes":[{"field":{}}]}),
+          ~s({"changes":[{"field":"Titel","old":"a","new":2}]})
+        ] do
+      entry = Ids.generate()
+
+      assert {:error, {:invalid_value, "kasse_activities", "details", ^details}} =
+               Sync.apply_messages(scope_of(h.anna), "mac", [
+                 message("kasse_activities", entry, "details", details, "mac", at(1))
+               ])
+
+      refute Repo.get(Activity, entry)
+    end
+
+    fine = Ids.generate()
+
+    h.anna
+    |> device("mac")
+    |> SyncDevice.edit(
+      "kasse_activities",
+      fine,
+      %{
+        actor_id: h.anna,
+        action: "expense_updated",
+        details: ~s({"title":"Markt","changes":[{"field":"Bezahlt von","old":null,"new":"Ben"}]}),
+        inserted_at: "2026-11-10T09:01:00.000000Z"
+      },
+      at(1)
+    )
+    |> SyncDevice.push()
+
+    assert fine in Enum.map(Activities.list_activities(Scope.system()), & &1.id)
+    assert %{tables: %{"kasse_activities" => entries}} = Sync.snapshot(scope_of(h.anna))
+    assert fine in Enum.map(entries, & &1.id)
   end
 
   describe "a recurring expense from a device" do
