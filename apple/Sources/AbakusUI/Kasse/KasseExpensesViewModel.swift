@@ -120,6 +120,12 @@ public final class KasseExpensesViewModel {
         form = KasseExpenseForm(editing: expense, kasse: kasse)
     }
 
+    /// The history of the expense the form shows, newest first; it grows as syncs bring entries.
+    public var formHistory: [KasseActivityEntry] {
+        guard let form, !form.isNew else { return [] }
+        return kasse.history(of: form.expenseId)
+    }
+
     public func formCancelled() {
         form = nil
     }

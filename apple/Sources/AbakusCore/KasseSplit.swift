@@ -35,6 +35,10 @@ public enum KasseSplit {
 
     public struct Failure: Error, Hashable, Sendable {
         public let message: String
+
+        public init(message: String) {
+            self.message = message
+        }
     }
 
     /// The last 32 bits of the expense's id as an unsigned number.
@@ -60,18 +64,6 @@ public enum KasseSplit {
             zip(weighted, cents).map {
                 KasseShare(participantId: $0.participantId, amount: SyncFormat.amount(cents: $1), weight: $0.weight)
             })
-    }
-
-    /// An equal split of `amount` euros as a form previews it, by participant id; none while it cannot split.
-    public static func equalShares(of amount: Decimal, among participantIds: [String], expenseId: String)
-        -> [String: Decimal]
-    {
-        let result = split(
-            .equal, totalCents: SyncFormat.cents(amount),
-            parts: participantIds.map { KasseSplitPart(participantId: $0) },
-            rotation: rotation(of: expenseId))
-        guard case .success(let shares) = result else { return [:] }
-        return Dictionary(uniqueKeysWithValues: shares.map { ($0.participantId, $0.amount) })
     }
 
     /// Distributes `total` in proportion to `weights`: leftover cents go by remainder, then position; within tied
@@ -146,6 +138,35 @@ public enum KasseSplit {
                     : formatter.money(minorUnits: minor, currency: currency)
             }
             return "Die Beträge müssen zusammen \(money(original)) ergeben (aktuell \(money(sum)))."
+        }
+    }
+}
+
+extension KasseSplitMode {
+    /// `Abakus.Kasse.Split.parse_weight/3`: the weight a person enters, an amount in minor units of `currency`.
+    public func weight(from text: String, currency: String = "EUR") -> Result<Int, KasseSplit.Failure> {
+        switch self {
+        case .equal:
+            return .success(0)
+        case .shares:
+            guard let shares = Int(text.trimmingCharacters(in: .whitespacesAndNewlines)) else {
+                return .failure(KasseSplit.Failure(message: "Anteile müssen ganze Zahlen sein („\(text)“)."))
+            }
+            return .success(shares)
+        case .percent:
+            return KasseMoney.parseBasisPoints(text)
+        case .amount:
+            return KasseMoney.parse(text, decimals: KasseCurrency.decimals(currency))
+        }
+    }
+
+    /// A weight in euros as the form shows it: "2", "33,33", "1.234,56".
+    public func weightText(_ weight: Int) -> String {
+        switch self {
+        case .equal: ""
+        case .shares: String(weight)
+        case .percent: KasseMoney.percentText(weight)
+        case .amount: BudgetFormatter().currencyNoSymbol(SyncFormat.amount(cents: weight))
         }
     }
 }

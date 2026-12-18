@@ -19,6 +19,7 @@ struct UIHarness {
         case closedAccount = "closed-account"
         case kasse
         case kasseExpenses = "kasse-expenses"
+        case kasseExpense = "kasse-expense"
         case signIn = "sign-in"
         case payeeSettings = "payee-settings"
         case payeeSettingsMulti = "payee-settings-multi"
@@ -93,6 +94,12 @@ struct UIHarness {
             try selectAccount("Spliit")
         case .kasseExpenses:
             model.switchArea(to: .kasse)
+        case .kasseExpense:
+            model.switchArea(to: .kasse)
+            model.kasse.expenseClicked("e-Wochenmarkt")
+            let form = try require(model.kasse.form)
+            form.splitMode = .percent
+            form.selectAllClicked()
         case .signIn:
             break
         case .payeeSettings:

@@ -29,6 +29,11 @@ import Testing
                     KasseShare(participantId: anna, amount: 140, weight: 7000),
                     KasseShare(participantId: ben, amount: 60, weight: 3000),
                 ]),
+            KasseExpense(
+                id: "0190abcd-0000-7000-8000-000000000e12", title: "Tempel", date: today, amount: 32,
+                notes: "Eintritt", paidById: ben, originalAmount: 120_000, originalCurrency: "THB", fxRate: "37.5",
+                fxSource: "ecb",
+                shares: [KasseShare(participantId: anna, amount: 16), KasseShare(participantId: ben, amount: 16)]),
         ])
 
     private let dialogs = DialogStack()
@@ -72,7 +77,7 @@ import Testing
         #expect(market.shares.map(\.participantId) == [Self.anna, Self.ben])
         #expect(store.kasse.activities.first?.action == "expense_created")
         #expect(store.kasse.activities.first?.actorId == Self.anna)
-        #expect([-25, decimal("-24.99")].contains(store.kasse.balance(of: Self.anna)))
+        #expect([-41, decimal("-40.99")].contains(store.kasse.balance(of: Self.anna)))
     }
 
     @Test func errorsStandAtTheirFieldsAndGoWhenTheFieldChanges() throws {
@@ -84,11 +89,11 @@ import Testing
         form.amountText = "12"
         form.selectAllClicked()
         model.formConfirmed()
-        #expect(
-            form.errors == [
-                .title: "Bitte einen Titel angeben.",
-                .parts: "Mindestens eine Person muss an der Ausgabe beteiligt sein.",
-            ])
+        #expect(form.errors == [.parts: "Bitte mindestens eine Person ankreuzen, für die bezahlt wurde."])
+
+        form.selectAllClicked()
+        model.formConfirmed()
+        #expect(form.errors == [.title: "Bitte einen Titel angeben."])
         form.title = "Kino"
         #expect(form.errors[.title] == nil)
         #expect(model.form != nil)
@@ -111,25 +116,24 @@ import Testing
         #expect(store.kasse.activities.first?.action == "expense_updated")
     }
 
-    @Test func anExpenseTheAppsCannotSplitYetKeepsItsMoneyAndNote() throws {
-        model.expenseClicked("0190abcd-0000-7000-8000-000000000e11")
+    @Test func aForeignExpenseKeepsItsMoneyAndChangesItsNote() throws {
+        model.expenseClicked("0190abcd-0000-7000-8000-000000000e12")
         let form = try #require(model.form)
         #expect(!form.canChangeMoney)
         #expect(
             form.moneySummary == [
-                "200,00\u{a0}€ · Bezahlt von Ben", "Nach Prozent: Anna 140,00\u{a0}€, Ben 60,00\u{a0}€",
+                "32,00\u{a0}€ (1.200,00\u{a0}THB) · Bezahlt von Ben",
+                "Gleichmäßig: Anna 16,00\u{a0}€, Ben 16,00\u{a0}€",
             ])
 
-        form.title = "Ferienhaus am See"
+        form.notes = "Eintritt und Führung"
         form.amountText = "1"
         model.formConfirmed()
 
-        let house = try #require(store.kasse.expense("0190abcd-0000-7000-8000-000000000e11"))
-        #expect(house.title == "Ferienhaus am See")
-        #expect(house.amount == 200)
-        #expect(house.splitMode == .percent)
-        #expect(house.shares.map(\.weight) == [7000, 3000])
-        #expect(house.notes == "Drei Nächte")
+        let temple = try #require(store.kasse.expense("0190abcd-0000-7000-8000-000000000e12"))
+        #expect(temple.notes == "Eintritt und Führung")
+        #expect(temple.amount == 32)
+        #expect(temple.originalAmount == 120_000)
     }
 
     @Test func deletingAsksOnceAndTakesTheExpenseOutOfTheList() throws {

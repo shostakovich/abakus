@@ -178,12 +178,17 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   date and "Dein Saldo: +15,00 €", red below zero, or "Du bist nicht beteiligt". "Noch keine Ausgaben." while
   there are none, "Keine Ausgaben gefunden." with "Filter zurücksetzen" while a search or filter finds none
 - The expense sheet, "Ausgabe hinzufügen" or "Ausgabe bearbeiten" from a tapped card: the web's fields in its order
-  as grouped rows, Titel ("z. B. Einkauf Wochenmarkt"), Datum, Kategorie ("Keine Kategorie"), then Bezahlt von and
-  Betrag with "€", then "Für wen?" with "Alle auswählen"/"Keine auswählen" in its header, a row per person with a
-  check circle and the share the equal split gives, and "Wähle, für wen bezahlt wurde." below. A new expense is
-  today's, paid by the reader for every active person; the checkmark reads "Anlegen", for a saved one "Speichern",
-  which ends with "Löschen" as a block of its own, asking the web's "Diese Ausgabe wirklich löschen?". An expense
-  the apps cannot split yet (a reimbursement, another split mode or currency) shows its money read-only with "Betrag
+  as grouped rows, Titel ("z. B. Einkauf Wochenmarkt"), Datum, Kategorie ("Keine Kategorie", "Vorschlag anhand
+  früherer Ausgaben" below a category the title suggested), then Bezahlt von, Betrag with "€" and "Das ist eine
+  Rückzahlung", then Notiz, then "Für wen?" with "Alle auswählen"/"Keine auswählen" in its header, a row per person
+  with a check circle, their weight with its unit ("Anteile", "%", "€") in every mode but an equal split, and their
+  share as one types; below it the sum of percentages or amounts ("Summe 100 %.", "Noch 5,00 € offen.", red while
+  it is off) and "Wähle, für wen bezahlt wurde.", then Aufteilung (Gleichmäßig, Nach Anteilen, Nach Prozent, Nach
+  Beträgen) with the web's hint. A reimbursement reads "Zurückgezahlt von" and "An wen?" with one person ticked,
+  and has no Aufteilung. A new expense is today's, paid by the reader for every active person; the checkmark reads
+  "Anlegen", for a saved one "Speichern", which shows its Verlauf (the web's activity entries, newest first, each
+  change as old → new with the old one struck through) and ends with "Löschen" as a block of its own, asking the
+  web's "Diese Ausgabe wirklich löschen?". An expense in another currency shows its money read-only with "Betrag
   und Aufteilung dieser Ausgabe lassen sich bisher nur im Web ändern." Errors stand in red under their field
 - Tab roots have inline titles, as the budget's month menu needs one
 - Labels end without the Mac's dialog ellipsis ("Konto bearbeiten", "Einstellungen", "Neue Kategorie"), in menus,
@@ -283,7 +288,8 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   category's symbol, the title (↻ for a recurring one), who paid for whom and "Dein Saldo" below it, and the
   amount, a foreign expense's original amount and the date at the trailing edge. "+" in the toolbar adds an
   expense and a double click opens one, in a form sheet with the iPhone's fields as label-left rows, "Für wen?" as
-  checkboxes with each share, and "Löschen" in red on the left of the footer
+  checkboxes with each weight and share, then Verlauf; the form scrolls between the title and the buttons, and
+  "Löschen" stands in red on the left of the footer
 
 ## Register
 

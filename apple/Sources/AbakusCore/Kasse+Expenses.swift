@@ -65,6 +65,10 @@ public enum KasseExpenseField: Hashable, Sendable {
 public struct KasseExpenseError: Error, Hashable, Sendable, LocalizedError {
     public var messages: [KasseExpenseField: String]
 
+    public init(messages: [KasseExpenseField: String]) {
+        self.messages = messages
+    }
+
     public var errorDescription: String? {
         [.expense, .title, .amount, .paidBy, .parts, .category, .notes].compactMap { messages[$0] }.first
     }

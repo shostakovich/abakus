@@ -68,12 +68,12 @@ public enum SyncValue: Hashable, Sendable, Codable {
     }
 }
 
-enum SyncFormat {
-    static func cents(_ amount: Decimal) -> Int {
+public enum SyncFormat {
+    public static func cents(_ amount: Decimal) -> Int {
         NSDecimalNumber(decimal: Amount.round(amount) * 100).intValue
     }
 
-    static func amount(cents: Int) -> Decimal {
+    public static func amount(cents: Int) -> Decimal {
         Decimal(cents) / 100
     }
 

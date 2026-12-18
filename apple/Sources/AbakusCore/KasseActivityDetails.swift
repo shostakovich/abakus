@@ -14,6 +14,27 @@ public struct KasseActivityDetails: Hashable, Sendable {
     public var changes: [Change] = []
     public var text: String?
 
+    public init(title: String? = nil, amountCents: Int? = nil, changes: [Change] = [], text: String? = nil) {
+        self.title = title
+        self.amountCents = amountCents
+        self.changes = changes
+        self.text = text
+    }
+
+    /// Reads the details as stored; what does not read stays empty.
+    public init(json: String) {
+        let object = (try? JSONSerialization.jsonObject(with: Data(json.utf8))) as? [String: Any] ?? [:]
+        let changes = object["changes"] as? [[String: Any]] ?? []
+        self.init(
+            title: object["title"] as? String, amountCents: (object["amount_cents"] as? NSNumber)?.intValue,
+            changes: changes.map {
+                Change(
+                    field: $0["field"] as? String ?? "", old: $0["old"] as? String ?? "",
+                    new: $0["new"] as? String ?? "")
+            },
+            text: object["text"] as? String)
+    }
+
     public var json: String {
         var pairs: [String] = []
         if let title { pairs.append(Self.pair("title", Self.quoted(title))) }

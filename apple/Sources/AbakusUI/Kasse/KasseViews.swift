@@ -113,3 +113,32 @@ public struct KasseRowTitle: View {
         }
     }
 }
+
+/// An entry of the activity log: who did what, each change as old → new with the old value struck through, and when.
+public struct KasseActivityEntryView: View {
+    let entry: KasseActivityEntry
+
+    public init(entry: KasseActivityEntry) {
+        self.entry = entry
+    }
+
+    public var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(verbatim: entry.text).fixedSize(horizontal: false, vertical: true)
+            ForEach(entry.changes, id: \.self) { change in
+                Text(
+                    "\(change.field): \(Text(change.old).strikethrough()) → \(Text(change.new).foregroundStyle(ThemeColor.text))"
+                )
+                .font(.callout)
+                .foregroundStyle(ThemeColor.secondaryText)
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            Text(verbatim: entry.timeText)
+                .font(.caption)
+                .monospacedDigit()
+                .foregroundStyle(ThemeColor.secondaryText)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(entry.accessibilityLabel)
+    }
+}

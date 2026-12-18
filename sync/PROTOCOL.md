@@ -374,4 +374,6 @@ server applies, such as merging names, and the apps leave it out. The Elixir tes
 (`test/abakus/sync/shared_cases_test.exs`), the Swift tests too (`apple/Tests/AbakusCoreTests/SharedCasesTests.swift`).
 
 `sync/examples/kasse_split.json` holds splits of a Kasse expense, their rotation included, that every writer
-computes alike: the shares in cents by participant, or the error a split gives.
+computes alike: the shares in cents by participant, or the error a split gives. `sync/examples/kasse_suggestions.json` holds the
+category suggestions of an expense's title: the keys of titles, and from a history of expenses the category each
+title is suggested, or none.

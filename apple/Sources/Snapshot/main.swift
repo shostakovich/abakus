@@ -197,7 +197,7 @@ func render(_ options: SnapshotOptions) throws {
     } else if options.budget != nil {
         budget = try BudgetReference.budget(testEdits: options.testEdits)
         store = BudgetStore(budget: budget, today: { BudgetReference.today })
-    } else if options.ui == .kasseExpenses {
+    } else if [.kasseExpenses, .kasseExpense].contains(options.ui) {
         budget = SampleBudget.make(today: .today())
         store = BudgetStore(
             budget: budget, kasse: SampleBudget.kasse(today: .today()),

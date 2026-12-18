@@ -51,6 +51,17 @@ enum SampleBudget {
                     "Miete Garage", daysAgo: 20, 90, category: "flat", paidBy: anna, [(anna, 45), (ben, 45)],
                     recurring: true),
                 expense("Tankstelle", daysAgo: 45, 71.35, paidBy: anna, [(anna, 35.68), (ben, 35.67)]),
+            ],
+            activities: [
+                KasseActivity(
+                    id: "a-1", actorId: anna, action: "expense_created", expenseId: "e-Wochenmarkt",
+                    details: #"{"title":"Wochenmarkt","amount_cents":3001}"#,
+                    insertedAt: Date().addingTimeInterval(-7200)),
+                KasseActivity(
+                    id: "a-2", actorId: ben, action: "expense_updated", expenseId: "e-Wochenmarkt",
+                    details:
+                        #"{"title":"Wochenmarkt","amount_cents":3001,"changes":[{"field":"Kategorie","old":"–","new":"Lebensmittel"},{"field":"Notiz","old":"","new":"Bio-Gemüse"}]}"#,
+                    insertedAt: Date().addingTimeInterval(-3600)),
             ])
     }
 

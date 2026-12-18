@@ -4,7 +4,8 @@
     import SwiftUI
 
     /// The expense form as a sheet of grouped rows: the web's fields in its order, "Für wen?" with each person's
-    /// share, and "Löschen" as a block of its own for a saved expense. Errors stand in red under their field.
+    /// weight and share and the split below, the history of a saved expense, and "Löschen" as a block of its own.
+    /// Errors stand in red under their field.
     struct KasseExpenseSheet: View {
         let model: KasseExpensesViewModel
         @Bindable var form: KasseExpenseForm
@@ -25,11 +26,14 @@
                             Text(KasseExpenseForm.noCategory).tag(String?.none)
                             ForEach(form.categoryChoices) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
                         }
+                        if form.errors[.category] == nil && form.isCategorySuggested {
+                            Text(KasseExpenseForm.suggestedHint).font(.footnote)
+                                .foregroundStyle(ThemeColor.secondaryText)
+                        }
                         error(.category)
                     }
                     if form.canChangeMoney {
                         money
-                        forWhom
                     } else {
                         Section {
                             ForEach(form.moneySummary, id: \.self) { Text(verbatim: $0) }
@@ -37,7 +41,17 @@
                             Text(KasseExpenseForm.moneyHint)
                         }
                     }
+                    Section {
+                        TextField(KasseExpenseForm.notesLabel, text: $form.notes, axis: .vertical)
+                            .lineLimit(2...6)
+                        error(.notes)
+                    }
+                    if form.canChangeMoney {
+                        forWhom
+                        if !form.isReimbursement { splitMode }
+                    }
                     if !form.isNew {
+                        history
                         Section {
                             Button(KasseExpenseForm.deleteTitle, role: .destructive, action: model.deleteClicked)
                         }
@@ -59,7 +73,7 @@
 
         private var money: some View {
             Section {
-                Picker("Bezahlt von", selection: $form.paidById) {
+                Picker(form.payerLabel, selection: $form.paidById) {
                     ForEach(form.payerChoices) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
                 }
                 error(.paidBy)
@@ -73,39 +87,86 @@
                     }
                 }
                 error(.amount)
+                Toggle(KasseExpenseForm.reimbursementLabel, isOn: $form.isReimbursement)
             }
         }
 
         private var forWhom: some View {
             Section {
                 ForEach(form.people) { person in
-                    Button {
-                        form.toggle(person.id)
-                    } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: person.isSelected ? "checkmark.circle.fill" : "circle")
-                                .foregroundStyle(person.isSelected ? ThemeColor.accent : ThemeColor.secondaryText)
-                            Text(verbatim: person.name).foregroundStyle(ThemeColor.text)
-                            Spacer(minLength: 8)
-                            if let share = person.shareText {
-                                Text(verbatim: share).monospacedDigit().foregroundStyle(ThemeColor.secondaryText)
+                    HStack(spacing: 12) {
+                        Button {
+                            form.toggle(person.id)
+                        } label: {
+                            HStack(spacing: 12) {
+                                Image(systemName: person.isSelected ? "checkmark.circle.fill" : "circle")
+                                    .foregroundStyle(
+                                        person.isSelected ? ThemeColor.accent : ThemeColor.secondaryText)
+                                Text(verbatim: person.name).foregroundStyle(ThemeColor.text)
+                                Spacer(minLength: 8)
                             }
+                            .contentShape(Rectangle())
                         }
-                        .contentShape(Rectangle())
+                        .buttonStyle(.plain)
+                        .accessibilityAddTraits(person.isSelected ? .isSelected : [])
+                        if form.showsWeights { weightField(person) }
+                        if let share = person.shareText {
+                            Text(verbatim: share).monospacedDigit().foregroundStyle(ThemeColor.secondaryText)
+                        }
                     }
-                    .accessibilityAddTraits(person.isSelected ? .isSelected : [])
                 }
                 error(.parts)
+                if let sum = form.splitSum {
+                    Text(verbatim: sum.text).font(.footnote)
+                        .foregroundStyle(sum.isError ? ThemeColor.negative : ThemeColor.secondaryText)
+                }
             } header: {
                 HStack {
-                    Text(KasseExpenseForm.forWhomTitle)
+                    Text(form.forWhomTitle)
                     Spacer()
-                    Button(form.selectAllButtonTitle, action: form.selectAllClicked)
-                        .font(.footnote)
-                        .textCase(nil)
+                    if !form.isReimbursement {
+                        Button(form.selectAllButtonTitle, action: form.selectAllClicked)
+                            .font(.footnote)
+                            .textCase(nil)
+                    }
                 }
             } footer: {
-                Text(KasseExpenseForm.forWhomHint)
+                Text(form.forWhomHint)
+            }
+        }
+
+        private func weightField(_ person: KasseFormPerson) -> some View {
+            HStack(spacing: 4) {
+                TextField(
+                    "Wert für \(person.name)",
+                    text: Binding(get: { person.weightText }, set: { form.setWeight($0, of: person.id) }),
+                    prompt: Text(verbatim: "0")
+                )
+                .amountKeyboard(form.splitMode == .shares ? .numberPad : .decimalPad)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .frame(width: 72)
+                Text(verbatim: form.weightUnit).font(.footnote).foregroundStyle(ThemeColor.secondaryText)
+            }
+        }
+
+        private var splitMode: some View {
+            Section {
+                Picker(KasseExpenseForm.splitModeLabel, selection: $form.splitMode) {
+                    ForEach(KasseSplitMode.allCases, id: \.self) { Text($0.label).tag($0) }
+                }
+            } footer: {
+                Text(KasseExpenseForm.splitHint)
+            }
+        }
+
+        private var history: some View {
+            Section(KasseExpenseForm.historyTitle) {
+                let entries = model.formHistory
+                if entries.isEmpty {
+                    Text(KasseActivityEntry.emptyTitle).foregroundStyle(ThemeColor.secondaryText)
+                }
+                ForEach(entries) { KasseActivityEntryView(entry: $0) }
             }
         }
 
