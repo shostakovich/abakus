@@ -229,35 +229,19 @@ defmodule Abakus.Kasse.Incoming do
 
   defp expense_ids(messages) do
     own = for %{schema: Expense, row_id: id} <- messages, uniq: true, do: id
-    Enum.uniq(own ++ share_expense_ids(messages) ++ account_expense_ids(messages))
+
+    Enum.uniq(
+      own ++ expense_ids(messages, ExpenseShare) ++ expense_ids(messages, ReimbursementAccount)
+    )
   end
 
-  defp account_expense_ids(messages) do
-    rows = for %{schema: ReimbursementAccount, row_id: id} <- messages, uniq: true, do: id
-
-    new =
-      for %{schema: ReimbursementAccount, field: :expense_id, decoded: id} <- messages,
-          id,
-          do: id
+  # The expenses of the shares or the budget accounts of reimbursements the messages change, before and after.
+  defp expense_ids(messages, schema) do
+    rows = for %{schema: ^schema, row_id: id} <- messages, uniq: true, do: id
+    new = for %{schema: ^schema, field: :expense_id, decoded: id} <- messages, id, do: id
 
     stored =
-      in_chunks(
-        rows,
-        &Repo.all(from r in ReimbursementAccount, where: r.id in ^&1, select: r.expense_id)
-      )
-
-    Enum.uniq(stored ++ new)
-  end
-
-  defp share_expense_ids(messages) do
-    shares = for %{schema: ExpenseShare, row_id: id} <- messages, uniq: true, do: id
-    new = for %{schema: ExpenseShare, field: :expense_id, decoded: id} <- messages, id, do: id
-
-    stored =
-      in_chunks(
-        shares,
-        &Repo.all(from s in ExpenseShare, where: s.id in ^&1, select: s.expense_id)
-      )
+      in_chunks(rows, &Repo.all(from r in schema, where: r.id in ^&1, select: r.expense_id))
 
     Enum.uniq(stored ++ new)
   end
@@ -346,7 +330,7 @@ defmodule Abakus.Kasse.Incoming do
 
     shares =
       blocks
-      |> Enum.concat(share_expense_ids(applied))
+      |> Enum.concat(expense_ids(applied, ExpenseShare))
       |> Enum.uniq()
       |> in_chunks(&block_shares/1)
       |> Enum.group_by(&as_block/1, &elem(&1, 0))
