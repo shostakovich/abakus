@@ -362,7 +362,7 @@ defmodule AbakusWeb.RegisterLive.TransactionEditor do
   attr :split_of, :boolean, required: true
   attr :transaction, :any, required: true
   attr :accounts, :map, required: true
-  attr :expense_id, :integer, default: nil
+  attr :expense_id, :string, default: nil
   attr :depot, :boolean, default: false, doc: "whether the Depot leads the transaction"
   attr :error, :string, default: nil
   attr :sheet, :boolean, default: false
@@ -871,7 +871,7 @@ defmodule AbakusWeb.RegisterLive.TransactionEditor do
   def confirmed(_event), do: []
 
   defp person_id(param) do
-    case Abakus.Schema.cast_id(param) do
+    case Abakus.Ids.cast(param) do
       {:ok, id} -> id
       :error -> nil
     end

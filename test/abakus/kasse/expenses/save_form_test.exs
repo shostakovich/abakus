@@ -4,7 +4,7 @@ defmodule Abakus.Kasse.Expenses.SaveFormTest do
   import Abakus.KasseFixtures
 
   alias Abakus.ExchangeRates
-  alias Abakus.Kasse.{AccessError, Expenses}
+  alias Abakus.Kasse.{AccessError, Expenses, Split}
   alias Abakus.Kasse.Expenses.Expense
   alias Abakus.Users.Scope
   alias Ecto.Changeset
@@ -49,8 +49,11 @@ defmodule Abakus.Kasse.Expenses.SaveFormTest do
     assert errors_on(changeset) == %{title: ["Bitte einen Titel angeben."]}
     assert error(%{form | amount: "20.000.000.000"}) == "Der Betrag ist zu groß."
     assert error(%{form | paid_by_id: nil}) == "Bitte angeben, wer bezahlt hat."
-    assert error(%{form | paid_by_id: 99}) == "Unbekannte Person in der Ausgabe."
-    assert error(%{form | category_id: 99}) == "Unbekannte Kategorie."
+
+    assert error(%{form | paid_by_id: Ecto.UUID.generate()}) ==
+             "Unbekannte Person in der Ausgabe."
+
+    assert error(%{form | category_id: Ecto.UUID.generate()}) == "Unbekannte Kategorie."
     assert Expenses.list_expenses(Scope.system()) == []
   end
 
@@ -193,10 +196,14 @@ defmodule Abakus.Kasse.Expenses.SaveFormTest do
     h: h,
     form: form
   } do
-    next = Expenses.next_id()
-    lucky = Enum.at([h.anna, h.ben, h.cleo], rem(next, 3))
+    form = %{form | amount: "10"}
+    lucky = Enum.at([h.anna, h.ben, h.cleo], rem(Split.rotation(form.expense_id), 3))
+    preview = Expenses.preview_form(Scope.system(), form).shares
 
-    assert Expenses.preview_form(Scope.system(), %{form | amount: "10"}).shares[lucky] == 334
+    assert preview[lucky] == 334
+    {:ok, saved} = Expenses.save_form(Scope.system(), form)
+    assert saved.id == form.expense_id
+    assert Map.new(saved.shares, &{&1.participant_id, &1.amount_cents}) == preview
 
     expense = create!(equal(h, "Kino", 1000, "2026-10-01", h.anna, [h.anna, h.ben, h.cleo]))
     form = Expenses.edit_form(Scope.system(), expense)

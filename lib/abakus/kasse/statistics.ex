@@ -143,7 +143,7 @@ defmodule Abakus.Kasse.Statistics do
   end
 
   defp category_id(%{without_category: true}), do: nil
-  defp category_id(%{category_id: id}) when is_integer(id), do: id
+  defp category_id(%{category_id: id}) when is_binary(id), do: id
   defp category_id(_filter), do: nil
 
   @doc """

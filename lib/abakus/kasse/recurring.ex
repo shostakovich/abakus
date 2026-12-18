@@ -299,7 +299,7 @@ defmodule Abakus.Kasse.Recurring do
   end
 
   @doc "Catches up the rule with `id` if it is active and due; as `catch_up/2`."
-  @spec catch_up_rule(Scope.t(), integer(), keyword()) ::
+  @spec catch_up_rule(Scope.t(), Ecto.UUID.t(), keyword()) ::
           {:ok, non_neg_integer()} | {:error, non_neg_integer(), String.t()}
   def catch_up_rule(%Scope{} = scope, id, opts \\ []) do
     Access.check!(scope)

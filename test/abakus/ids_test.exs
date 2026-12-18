@@ -18,6 +18,11 @@ defmodule Abakus.IdsTest do
              "14ba82c4-51c1-5ecd-ba82-b995012c3b39"
 
     assert Ids.transfer_counterpart(@category) == "9c88c356-e185-5efa-b9f0-818a4644aebf"
+
+    assert Ids.kasse_expense_share(@category, "01890a5d-ac96-774b-bcce-b302099a8058") ==
+             "59e3c5dc-b2f6-5e0e-b60b-c633fce6253c"
+
+    assert Ids.kasse_settings() == "dc4d2efb-fc5e-50ce-bc28-ad7ed9468581"
   end
 
   test "a new id is a UUIDv7 later than the one before" do

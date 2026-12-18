@@ -52,6 +52,9 @@ defmodule Abakus.Kasse.ExportsTest do
     end
   end
 
+  # Expense ids by number, sorting as the numbers do and turning odd cents by them up to 9.
+  defp id(n), do: "01890a5d-ac96-774b-bcce-" <> String.pad_leading(Integer.to_string(n), 12, "0")
+
   defp period(from \\ nil, to \\ nil),
     do: %{from: from && Date.from_iso8601!(from), to: to && Date.from_iso8601!(to)}
 
@@ -115,8 +118,7 @@ defmodule Abakus.Kasse.ExportsTest do
               Map.new(extra)
             )
 
-          {:ok, expense} = Expenses.create_expense(scope_of(payer), attrs)
-          assert expense.id == index
+          {:ok, expense} = Expenses.create_expense(scope_of(payer), attrs, id: id(index))
           expense.id
         end
 
@@ -140,18 +142,18 @@ defmodule Abakus.Kasse.ExportsTest do
                  Enum.map_join(
                    [
                      "#{@header};Anteil Anna;Anteil Ben;Anteil Dora;Anteil Jürgen",
-                     "1;30.08.2026;Brötchen;;Jürgen;4,00;4,00;EUR;;Ausgabe;Gleichmäßig;;2,00;;;2,00",
-                     "2;01.09.2026;Café & Kuchen;Restaurant;Anna;12,01;12,01;EUR;;Ausgabe;Gleichmäßig;\"lecker; „süß“\";6,01;;;6,00",
-                     "3;03.09.2026;\"Diner \"\"NYC\"\"\";;Ben;80,00;90,00;USD;1,125;Ausgabe;Gleichmäßig;;40,00;40,00;;",
-                     "4;05.09.2026;Rückzahlung;;Jürgen;6,00;6,00;EUR;;Rückzahlung;Gleichmäßig;;6,00;;;",
-                     "6;05.09.2026;\"'=Formel <&> \"\"q\"\"\";;Anna;10,00;10,00;EUR;;Ausgabe;Nach Anteilen;\"Zeile1\nZeile2\r\nZeile3; x\";6,67;;;3,33",
-                     "7;06.09.2026;Sushi;;Anna;12,46;2000;JPY;160,5;Ausgabe;Gleichmäßig;;6,23;;;6,23",
-                     "8;07.09.2026;'+49 Telefon;Haushalt;Ben;20,00;20,00;EUR;;Ausgabe;Nach Prozent;'@home;5,00;15,00;;",
-                     "9;08.09.2026;'-Rabatt;;Dora;7,50;7,50;EUR;;Ausgabe;Nach Beträgen;;7,50;0,00;;",
-                     "5;10.09.2026;'=SUMME(A1);Lebensmittel;Ben;5,00;5,00;EUR;;Ausgabe;Gleichmäßig;;;5,00;;",
-                     "12;12.09.2026;#{@long_title};;Anna;9,99;9,99;EUR;;Ausgabe;Gleichmäßig;;3,33;3,33;3,33;",
-                     "13;03.10.2026;Heute;;Anna;3,00;3,00;EUR;;Ausgabe;Gleichmäßig;;1,50;1,50;;",
-                     "11;04.12.2026;Konzert;;Ben;50,00;50,00;EUR;;Ausgabe;Gleichmäßig;;25,00;25,00;;"
+                     "#{id(1)};30.08.2026;Brötchen;;Jürgen;4,00;4,00;EUR;;Ausgabe;Gleichmäßig;;2,00;;;2,00",
+                     "#{id(2)};01.09.2026;Café & Kuchen;Restaurant;Anna;12,01;12,01;EUR;;Ausgabe;Gleichmäßig;\"lecker; „süß“\";6,01;;;6,00",
+                     "#{id(3)};03.09.2026;\"Diner \"\"NYC\"\"\";;Ben;80,00;90,00;USD;1,125;Ausgabe;Gleichmäßig;;40,00;40,00;;",
+                     "#{id(4)};05.09.2026;Rückzahlung;;Jürgen;6,00;6,00;EUR;;Rückzahlung;Gleichmäßig;;6,00;;;",
+                     "#{id(6)};05.09.2026;\"'=Formel <&> \"\"q\"\"\";;Anna;10,00;10,00;EUR;;Ausgabe;Nach Anteilen;\"Zeile1\nZeile2\r\nZeile3; x\";6,67;;;3,33",
+                     "#{id(7)};06.09.2026;Sushi;;Anna;12,46;2000;JPY;160,5;Ausgabe;Gleichmäßig;;6,23;;;6,23",
+                     "#{id(8)};07.09.2026;'+49 Telefon;Haushalt;Ben;20,00;20,00;EUR;;Ausgabe;Nach Prozent;'@home;5,00;15,00;;",
+                     "#{id(9)};08.09.2026;'-Rabatt;;Dora;7,50;7,50;EUR;;Ausgabe;Nach Beträgen;;7,50;0,00;;",
+                     "#{id(5)};10.09.2026;'=SUMME(A1);Lebensmittel;Ben;5,00;5,00;EUR;;Ausgabe;Gleichmäßig;;;5,00;;",
+                     "#{id(12)};12.09.2026;#{@long_title};;Anna;9,99;9,99;EUR;;Ausgabe;Gleichmäßig;;3,33;3,33;3,33;",
+                     "#{id(13)};03.10.2026;Heute;;Anna;3,00;3,00;EUR;;Ausgabe;Gleichmäßig;;1,50;1,50;;",
+                     "#{id(11)};04.12.2026;Konzert;;Ben;50,00;50,00;EUR;;Ausgabe;Gleichmäßig;;25,00;25,00;;"
                    ],
                    &(&1 <> "\n")
                  )
@@ -160,7 +162,7 @@ defmodule Abakus.Kasse.ExportsTest do
                "kasse-ausgaben-ab-2026-12-01.csv"
 
       assert Exports.expenses_csv(Scope.system(), period(nil, "2026-08-31"), @opts).body ==
-               "\uFEFF#{@header};Anteil Anna;Anteil Jürgen\n1;30.08.2026;Brötchen;;Jürgen;4,00;4,00;EUR;;Ausgabe;Gleichmäßig;;2,00;2,00\n"
+               "\uFEFF#{@header};Anteil Anna;Anteil Jürgen\n#{id(1)};30.08.2026;Brötchen;;Jürgen;4,00;4,00;EUR;;Ausgabe;Gleichmäßig;;2,00;2,00\n"
 
       empty = Exports.expenses_csv(Scope.system(), period("2020-01-01", "2020-01-02"), @opts)
 
@@ -202,7 +204,7 @@ defmodule Abakus.Kasse.ExportsTest do
       [diner, reimbursement, formula, sushi] = json["expenses"]
 
       assert Map.drop(diner, ["created_at", "updated_at"]) == %{
-               "id" => 3,
+               "id" => id(3),
                "date" => "2026-09-03",
                "title" => ~s(Diner "NYC"),
                "category_id" => nil,
@@ -236,8 +238,11 @@ defmodule Abakus.Kasse.ExportsTest do
 
       all = JSON.decode!(Exports.expenses_json(Scope.system(), period(), @opts).body)
       assert Enum.sort(Map.keys(all)) == ~w(currency expenses exported_at group participants)
-      assert Enum.map(all["expenses"], & &1["id"]) == [1, 2, 3, 4, 6, 7, 8, 9, 5, 12, 13, 11]
-      phone = Enum.find(all["expenses"], &(&1["id"] == 8))
+
+      assert Enum.map(all["expenses"], & &1["id"]) ==
+               Enum.map([1, 2, 3, 4, 6, 7, 8, 9, 5, 12, 13, 11], &id/1)
+
+      phone = Enum.find(all["expenses"], &(&1["id"] == id(8)))
 
       assert {phone["category"], phone["shares"]} ==
                {"Haushalt", [share.("Anna", 2500, 500), share.("Ben", 7500, 1500)]}
@@ -251,15 +256,19 @@ defmodule Abakus.Kasse.ExportsTest do
       food = Enum.find(Categories.list_categories(Scope.system()), &(&1.name == "Lebensmittel"))
 
       {:ok, expense} =
-        Expenses.create_expense(scope_of(anna.id), %{
-          title: "Rewe",
-          date: ~D[2026-09-01],
-          paid_by_id: anna.id,
-          category_id: food.id,
-          amount_cents: 1001,
-          notes: "Wochenende",
-          parts: [%{participant_id: anna.id, weight: 0}, %{participant_id: ben.id, weight: 0}]
-        })
+        Expenses.create_expense(
+          scope_of(anna.id),
+          %{
+            title: "Rewe",
+            date: ~D[2026-09-01],
+            paid_by_id: anna.id,
+            category_id: food.id,
+            amount_cents: 1001,
+            notes: "Wochenende",
+            parts: [%{participant_id: anna.id, weight: 0}, %{participant_id: ben.id, weight: 0}]
+          },
+          id: id(1)
+        )
 
       Repo.update_all(where(Expense, id: ^expense.id),
         set: [
@@ -278,24 +287,24 @@ defmodule Abakus.Kasse.ExportsTest do
                  "currency": "EUR",
                  "participants": [
                    {
-                     "id": #{anna.id},
+                     "id": "#{anna.id}",
                      "name": "Anna",
                      "archived": false
                    },
                    {
-                     "id": #{ben.id},
+                     "id": "#{ben.id}",
                      "name": "Ben",
                      "archived": false
                    }
                  ],
                  "expenses": [
                    {
-                     "id": #{expense.id},
+                     "id": "#{expense.id}",
                      "date": "2026-09-01",
                      "title": "Rewe",
-                     "category_id": #{food.id},
+                     "category_id": "#{food.id}",
                      "category": "Lebensmittel",
-                     "paid_by": #{anna.id},
+                     "paid_by": "#{anna.id}",
                      "paid_by_name": "Anna",
                      "amount_cents": 1001,
                      "is_reimbursement": false,
@@ -308,13 +317,13 @@ defmodule Abakus.Kasse.ExportsTest do
                      "recurring_id": null,
                      "shares": [
                        {
-                         "participant_id": #{anna.id},
+                         "participant_id": "#{anna.id}",
                          "name": "Anna",
                          "weight": 1,
                          "amount_cents": 500
                        },
                        {
-                         "participant_id": #{ben.id},
+                         "participant_id": "#{ben.id}",
                          "name": "Ben",
                          "weight": 1,
                          "amount_cents": 501

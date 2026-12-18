@@ -45,7 +45,7 @@ defmodule AbakusWeb.Kasse.ExpenseLive do
     known = MapSet.new(socket.assigns.people, & &1.id)
 
     person = fn key ->
-      with {:ok, id} <- Abakus.Schema.cast_id(params[key]),
+      with {:ok, id} <- Abakus.Ids.cast(params[key]),
            true <- id in known,
            do: id,
            else: (_none -> nil)
@@ -73,7 +73,7 @@ defmodule AbakusWeb.Kasse.ExpenseLive do
   defp start(socket, :edit, %{"id" => id}) do
     scope = socket.assigns.current_scope
 
-    with {:ok, id} <- Abakus.Schema.cast_id(id),
+    with {:ok, id} <- Abakus.Ids.cast(id),
          %Expense{} = expense <- Expenses.get_expense(scope, id) do
       booking = BudgetLink.transaction_for(scope, expense.id)
 

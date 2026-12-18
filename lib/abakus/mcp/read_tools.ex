@@ -329,19 +329,16 @@ defmodule Abakus.MCP.ReadTools do
     until = to && local_midnight(Date.add(to, 1))
     actor = Directory.find(Directory.load(), args.person)
 
-    if Enum.any?([args.expense_id, args.before_id], &(&1 && &1 < 1)),
-      do: ToolError.raise!("expense_id and before_id must be positive.")
-
     limit = limit!(args.limit, 50)
 
     entries =
       Activities.list_activities(Scope.system(),
-        expense_id: args.expense_id,
+        expense_id: id!(args.expense_id, "expense_id"),
         actor_id: actor && actor.id,
         action: args.action,
         since: since,
         until: until,
-        before_id: args.before_id,
+        before_id: id!(args.before_id, "before_id"),
         limit: limit + 1
       )
 
@@ -381,6 +378,15 @@ defmodule Abakus.MCP.ReadTools do
         ),
       text: details.text
     )
+  end
+
+  defp id!(nil, _name), do: nil
+
+  defp id!(text, name) do
+    case Abakus.Ids.cast(String.trim(text)) do
+      {:ok, id} -> id
+      :error -> ToolError.raise!("#{name} must be an id as search_expenses or activity list it.")
+    end
   end
 
   @doc "The database explained, with people, categories and the CREATE statements."

@@ -26,7 +26,7 @@ defmodule AbakusWeb.Kasse.RecurringNewLive do
   end
 
   defp fetch_expense(socket, id) do
-    with {:ok, id} <- Abakus.Schema.cast_id(id),
+    with {:ok, id} <- Abakus.Ids.cast(id),
          %Expense{deleted_at: nil} = expense <-
            Expenses.get_expense(socket.assigns.current_scope, id) do
       expense

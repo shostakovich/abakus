@@ -56,7 +56,7 @@ defmodule Abakus.Kasse.Exports do
     rows =
       for expense <- expenses do
         [
-          Integer.to_string(expense.id),
+          expense.id,
           Format.date(expense.date),
           cell(expense.title),
           cell(if(expense.category, do: expense.category.name, else: "")),

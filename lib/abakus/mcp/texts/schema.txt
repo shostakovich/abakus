@@ -1,5 +1,5 @@
 Database of the Kasse, the shared expenses in Abakus (SQLite). A single group.
-Conventions: amounts are INTEGER in euro cents (divide by 100.0 for euros). Calendar dates are TEXT 'YYYY-MM-DD', timestamps (inserted_at, updated_at, *_at) TEXT RFC 3339 in UTC. Booleans are 0/1.
+Conventions: amounts are INTEGER in euro cents (divide by 100.0 for euros). Calendar dates are TEXT 'YYYY-MM-DD', timestamps (inserted_at, updated_at, *_at) TEXT RFC 3339 in UTC. Booleans are 0/1. Ids are TEXT UUIDs; ordering by id follows creation.
 Data values (names, titles, categories, notes) are stored as entered, often in German.
 Case-insensitive search: title_folded and notes_folded are case-folded copies of title and notes (Unicode-correct, "ß" becomes "ss"). Fold the search term the same way and compare with them, e.g. instr(e.title_folded, 'bäckerei') > 0; lower() and LIKE only ignore the case of ASCII letters.
 

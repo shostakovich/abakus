@@ -9,7 +9,7 @@ defmodule Abakus.Kasse.Expenses do
 
   import Ecto.Query
 
-  alias Abakus.Format
+  alias Abakus.{Format, Ids}
   alias Abakus.Kasse.{Access, Activities, BudgetLink, Dates, Participants, Rates, Suggestions}
   alias Abakus.Kasse.Activities.Changes
   alias Abakus.Kasse.Categories.Category
@@ -153,7 +153,7 @@ defmodule Abakus.Kasse.Expenses do
   end
 
   @doc """
-  Creates an expense from its input. Options: `:text` for the activity entry,
+  Creates an expense from its input. Options: `:id` it gets (a new one by default), `:text` for the activity entry,
   `:recurring_expense_id`, the rule it is an occurrence of (`{:error, :rule_changed}` when that
   rule is paused, gone or no longer due on the expense's date), and `:budget_account_id` and
   `:adopt` for the budget link (`Abakus.Kasse.BudgetLink.expense_written/3`).
@@ -161,13 +161,14 @@ defmodule Abakus.Kasse.Expenses do
   def create_expense(%Scope{} = scope, attrs, opts \\ []) do
     actor_id = Access.actor_id!(scope)
     rule_id = opts[:recurring_expense_id]
-    changeset = Expense.changeset(%Expense{recurring_expense_id: rule_id}, attrs)
+    expense = %Expense{id: opts[:id] || Ids.generate(), recurring_expense_id: rule_id}
+    changeset = Expense.changeset(expense, attrs)
 
     Sync.write(fn ->
       with :ok <- due_rule(rule_id, Changeset.get_field(changeset, :date)),
            {:ok, changeset} <- validate_references(changeset, :insert),
            {:ok, expense} <- Repo.insert(changeset),
-           {:ok, shares} <- Expense.shares(expense, expense.id),
+           {:ok, shares} <- Expense.shares(expense),
            :ok <- insert_shares(expense.id, shares),
            :ok <- link_budget(changeset, nil, reload(expense), link_opts(actor_id, opts)),
            {:ok, _activity} <-
@@ -204,12 +205,19 @@ defmodule Abakus.Kasse.Expenses do
       with {:ok, old} <- fetch_live(id),
            {:ok, changeset} <- validate_references(Expense.changeset(old, attrs), :update),
            {:ok, new} <- Changeset.apply_action(changeset, :update),
-           {:ok, shares} <- Expense.shares(new, id) do
+           {:ok, shares} <- shares(old, new) do
         changes = Changes.expense(old, %{new | shares: shares}, names(), category_names())
         update(old, changeset, shares, changes, link_opts(actor_id, opts))
       end
     end)
     |> committed()
+  end
+
+  # Stored shares stay while the split does: an old expense's odd cent fell by its integer id (ADR 0034).
+  defp shares(old, new) do
+    if Expense.split_inputs(%{old | parts: old.shares}) == Expense.split_inputs(new),
+      do: {:ok, Enum.map(old.shares, &Map.take(&1, [:participant_id, :weight, :amount_cents]))},
+      else: Expense.shares(new)
   end
 
   defp update(old, changeset, _shares, [], link_opts) do
@@ -319,7 +327,16 @@ defmodule Abakus.Kasse.Expenses do
   end
 
   defp insert_shares(expense_id, shares) do
-    Repo.insert_all(ExpenseShare, Enum.map(shares, &Map.put(&1, :expense_id, expense_id)))
+    Repo.insert_all(
+      ExpenseShare,
+      Enum.map(shares, fn share ->
+        Map.merge(share, %{
+          id: Ids.kasse_expense_share(expense_id, share.participant_id),
+          expense_id: expense_id
+        })
+      end)
+    )
+
     :ok
   end
 
@@ -340,10 +357,10 @@ defmodule Abakus.Kasse.Expenses do
     Form.from_expense(expense, Participants.list_participants(scope, :all))
   end
 
-  @doc "The split preview of a form; a new expense splits by the id it will get."
+  @doc "The split preview of a form, by the id the expense has or will get."
   def preview_form(%Scope{} = scope, %Form{} = form) do
     Access.check!(scope)
-    Form.preview(form, form.expense_id || next_id())
+    Form.preview(form)
   end
 
   @doc "The rates of the newest live expenses in another currency than euros, newest first."
@@ -396,7 +413,7 @@ defmodule Abakus.Kasse.Expenses do
       result =
         if existing,
           do: update_expense(scope, existing, input, link_opts),
-          else: create_expense(scope, input, link_opts)
+          else: create_expense(scope, input, [{:id, form.expense_id} | link_opts])
 
       case result do
         {:error, %Changeset{} = changeset} -> {:error, Form.put_errors(form, changeset)}
@@ -439,20 +456,6 @@ defmodule Abakus.Kasse.Expenses do
 
         {:error, %{changeset | action: :validate}}
     end
-  end
-
-  @doc """
-  The id the next expense gets, by which the preview of a new expense splits its cents. Ids are
-  never reused, not even those of rolled back inserts.
-  """
-  def next_id do
-    %{rows: [[id]]} =
-      Repo.query!("""
-      SELECT max(coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'kasse_expenses'), 0),
-                 coalesce((SELECT max(id) FROM kasse_expenses), 0)) + 1
-      """)
-
-    id
   end
 
   @doc """

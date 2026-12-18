@@ -67,7 +67,7 @@ defmodule AbakusWeb.Kasse.ExpensesLive do
   end
 
   defp id(text) do
-    case Abakus.Schema.cast_id(text) do
+    case Abakus.Ids.cast(text) do
       {:ok, id} -> id
       :error -> nil
     end

@@ -677,7 +677,7 @@ defmodule Abakus.Kasse.BudgetLink do
 
   defp cast_mapping(mapping) do
     Enum.reduce_while(mapping, {:ok, %{}}, fn {id, budget_id}, {:ok, cast} ->
-      with {:ok, id} <- Abakus.Schema.cast_id(id),
+      with {:ok, id} <- Abakus.Ids.cast(id),
            {:ok, budget_id} <- cast_budget_id(budget_id) do
         {:cont, {:ok, Map.put(cast, id, budget_id)}}
       else

@@ -15,7 +15,7 @@ defmodule Abakus.Kasse.Activities.Changes do
   The changes from `old` to `new`, expenses with their shares. `names` maps participant ids to
   names, `categories` category ids to names.
   """
-  @spec expense(map(), map(), %{integer() => String.t()}, %{integer() => String.t()}) :: [
+  @spec expense(map(), map(), %{Ecto.UUID.t() => String.t()}, %{Ecto.UUID.t() => String.t()}) :: [
           change()
         ]
   def expense(old, new, names, categories) do
@@ -91,7 +91,7 @@ defmodule Abakus.Kasse.Activities.Changes do
   end
 
   @doc ~s(The weights of the shares of `expense`, e.g. `"Anna 4,33 USD"` for a split by amounts.)
-  @spec weight_summary(map(), %{integer() => String.t()}) :: String.t()
+  @spec weight_summary(map(), %{Ecto.UUID.t() => String.t()}) :: String.t()
   def weight_summary(expense, names) do
     summarize(expense.shares, names, fn share ->
       case expense.split_mode do

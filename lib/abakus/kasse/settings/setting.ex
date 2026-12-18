@@ -1,13 +1,13 @@
 defmodule Abakus.Kasse.Settings.Setting do
-  @moduledoc "The settings of the group, a single row."
+  @moduledoc "The settings of the group, a single row with a named id (`Abakus.Ids.kasse_settings/0`)."
 
-  use Abakus.Schema
+  use Abakus.Schema, uuid: true
 
   import Ecto.Changeset
 
   alias Abakus.Kasse.Names
 
-  @primary_key {:id, :integer, autogenerate: false}
+  @primary_key {:id, Ecto.UUID, autogenerate: false}
   schema "kasse_settings" do
     field :group_name, :string
 

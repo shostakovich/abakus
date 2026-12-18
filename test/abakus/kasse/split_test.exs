@@ -5,10 +5,18 @@ defmodule Abakus.Kasse.SplitTest do
 
   @max 1_000_000_000_000
 
-  defp parts(pairs),
-    do: Enum.map(pairs, fn {id, weight} -> %{participant_id: id, weight: weight} end)
+  # People by number, as UUIDs in the same order; 0 is nobody.
+  defp person(0), do: nil
 
-  defp amounts({:ok, shares}), do: Map.new(shares, &{&1.participant_id, &1.amount_cents})
+  defp person(n),
+    do: "01890a5d-ac96-774b-bcce-" <> String.pad_leading(Integer.to_string(n), 12, "0")
+
+  defp number(id), do: id |> String.slice(-12, 12) |> String.to_integer()
+
+  defp parts(pairs),
+    do: Enum.map(pairs, fn {n, weight} -> %{participant_id: person(n), weight: weight} end)
+
+  defp amounts({:ok, shares}), do: Map.new(shares, &{number(&1.participant_id), &1.amount_cents})
 
   describe "split/4" do
     for {name, mode, total, pairs, want} <- [
@@ -154,13 +162,13 @@ defmodule Abakus.Kasse.SplitTest do
       assert Split.split(:amount, 909, parts(@people), original: 1000, currency: "USD") ==
                {:ok,
                 [
-                  %{participant_id: 1, weight: 333, amount_cents: 303},
-                  %{participant_id: 2, weight: 333, amount_cents: 303},
-                  %{participant_id: 3, weight: 334, amount_cents: 303}
+                  %{participant_id: person(1), weight: 333, amount_cents: 303},
+                  %{participant_id: person(2), weight: 333, amount_cents: 303},
+                  %{participant_id: person(3), weight: 334, amount_cents: 303}
                 ]}
     end
 
-    test "rotates a tied cent with the expense ID" do
+    test "rotates a tied cent with the rotation" do
       result =
         Split.split(:amount, 1001, parts([{1, 500}, {2, 500}]),
           original: 1000,
@@ -191,6 +199,35 @@ defmodule Abakus.Kasse.SplitTest do
         assert Split.split(:amount, 909, parts(unquote(pairs)), original: 1000, currency: "USD") ==
                  {:error, unquote(message)}
       end
+    end
+  end
+
+  describe "rotation/1" do
+    for {id, rotation} <- [
+          {"01890a5d-ac96-774b-bcce-b302099a8057", 161_120_343},
+          {"01890a5d-ac96-774b-bcce-b30200000000", 0},
+          {"6acb0211-c88e-59b4-baca-87f0ffffffff", 0xFFFFFFFF}
+        ] do
+      test "takes the last 32 bits of #{id}" do
+        assert Split.rotation(unquote(id)) == unquote(rotation)
+      end
+    end
+
+    test "turns the odd cent by the expense's id" do
+      people = parts([{1, 1}, {2, 1}])
+
+      even =
+        Split.split(:equal, 1001, people,
+          rotation: Split.rotation("01890a5d-ac96-774b-bcce-b302099a8056")
+        )
+
+      odd =
+        Split.split(:equal, 1001, people,
+          rotation: Split.rotation("01890a5d-ac96-774b-bcce-b302099a8057")
+        )
+
+      assert amounts(even) == %{1 => 501, 2 => 500}
+      assert amounts(odd) == %{1 => 500, 2 => 501}
     end
   end
 

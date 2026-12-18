@@ -398,7 +398,7 @@ defmodule Abakus.Kasse.RecurringTest do
       assert dates(other) == "2026-08-02"
       assert titled("Miete") == "2026-08-31 2026-09-30"
 
-      assert Recurring.catch_up_rule(Scope.system(), rent.id + 100, today: ~D[2026-10-02]) ==
+      assert Recurring.catch_up_rule(Scope.system(), Ecto.UUID.generate(), today: ~D[2026-10-02]) ==
                {:ok, 0}
     end
   end

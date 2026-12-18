@@ -4,8 +4,8 @@ defmodule Abakus.Kasse.Split do
   as 1), `:shares` a count of shares, `:percent` basis points summing to 10000, `:amount` minor
   units of the original currency summing to the original amount.
 
-  The euro cents go by the largest remainder; ties take turns by the expense id (the rotation),
-  so the extra cent does not always land on the same person.
+  The euro cents go by the largest remainder; ties take turns by a number from the expense's id (the rotation,
+  ADR 0034), so the extra cent does not always land on the same person.
   """
 
   alias Abakus.Money
@@ -15,8 +15,8 @@ defmodule Abakus.Kasse.Split do
   @max_int64 9_223_372_036_854_775_807
 
   @type mode :: :equal | :shares | :percent | :amount
-  @type part :: %{participant_id: integer(), weight: integer()}
-  @type share :: %{participant_id: integer(), weight: integer(), amount_cents: integer()}
+  @type part :: %{participant_id: Ecto.UUID.t(), weight: integer()}
+  @type share :: %{participant_id: Ecto.UUID.t(), weight: integer(), amount_cents: integer()}
 
   @doc "The split modes."
   def modes, do: @modes
@@ -27,6 +27,12 @@ defmodule Abakus.Kasse.Split do
   def label(:shares), do: "Nach Anteilen"
   def label(:percent), do: "Nach Prozent"
   def label(:amount), do: "Nach Beträgen"
+
+  @doc """
+  The rotation of the expense with `id`: its last 32 bits as an unsigned integer, random in a UUIDv7 and a UUIDv5.
+  """
+  @spec rotation(Ecto.UUID.t()) :: non_neg_integer()
+  def rotation(<<_::binary-size(28), last::binary-size(8)>>), do: String.to_integer(last, 16)
 
   @doc "Reads the weight a person enters for `mode`; amounts in minor units of `currency`."
   @spec parse_weight(mode(), String.t(), String.t()) :: {:ok, integer()} | {:error, String.t()}
@@ -49,8 +55,8 @@ defmodule Abakus.Kasse.Split do
   def weight_decimals(:amount, currency), do: Money.decimals(currency)
 
   @doc """
-  Splits `total` euro cents among `parts`, sorted by participant id. Options: `:rotation` (the
-  expense id, default 0), `:original` and `:currency` (default `total` in `"EUR"`), which the
+  Splits `total` euro cents among `parts`, sorted by participant id. Options: `:rotation` (see
+  `rotation/1`, default 0), `:original` and `:currency` (default `total` in `"EUR"`), which the
   weights of an `:amount` split must add up to; the euro cents follow them in proportion.
   """
   @spec split(mode(), integer(), [part()], keyword()) :: {:ok, [share()]} | {:error, String.t()}
@@ -82,7 +88,7 @@ defmodule Abakus.Kasse.Split do
     |> Enum.with_index()
     |> Enum.find_value(:ok, fn {part, index} ->
       cond do
-        part.participant_id <= 0 ->
+        not is_binary(part.participant_id) ->
           {:error, "Ungültige Person in der Aufteilung."}
 
         index > 0 and Enum.at(parts, index - 1).participant_id == part.participant_id ->

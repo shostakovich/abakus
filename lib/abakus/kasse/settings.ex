@@ -1,6 +1,7 @@
 defmodule Abakus.Kasse.Settings do
   @moduledoc "The settings of the group: its name. The functions take the caller's scope."
 
+  alias Abakus.Ids
   alias Abakus.Kasse.{Access, Activities}
   alias Abakus.Kasse.Settings.Setting
   alias Abakus.Repo
@@ -14,7 +15,10 @@ defmodule Abakus.Kasse.Settings do
     stored()
   end
 
-  defp stored, do: Repo.get(Setting, 1) || %Setting{id: 1, group_name: @default_group_name}
+  defp stored do
+    id = Ids.kasse_settings()
+    Repo.get(Setting, id) || %Setting{id: id, group_name: @default_group_name}
+  end
 
   @doc "The name of the group."
   def group_name(%Scope{} = scope), do: get_settings(scope).group_name

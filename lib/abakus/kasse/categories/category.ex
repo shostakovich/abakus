@@ -4,7 +4,7 @@ defmodule Abakus.Kasse.Categories.Category do
   expenses keep them.
   """
 
-  use Abakus.Schema
+  use Abakus.Schema, uuid: true
 
   import Ecto.Changeset
 

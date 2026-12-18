@@ -13,7 +13,8 @@ comparing it.
 
 The synced tables are `accounts`, `payees`, `payee_rename_conditions`, `transactions`, `subtransactions`,
 `scheduled_transactions`, `scheduled_subtransactions`, `category_groups`, `categories`, `assignments`,
-`target_versions` and `target_snoozes`. Users, the Kasse and the Depot keep integer ids and are not synced.
+`target_versions` and `target_snoozes`. The Kasse's tables have UUIDs too but are not synced yet (ADR 0033); users and
+the Depot keep integer ids and are not synced.
 
 ### New rows
 
@@ -39,6 +40,8 @@ a month is its first day):
 | A transaction entered from a scheduled transaction | `entered_transaction/<scheduled transaction id>/<date>` |
 | A part of an entered transaction, by its position from 0 | `entered_subtransaction/<entered transaction id>/<position>` |
 | The counterpart of a transfer's side (a transaction or a part) | `transfer_counterpart/<side id>` |
+| A person's share of a Kasse expense | `kasse_expense_share/<expense id>/<participant id>` |
+| The Kasse's settings, a single row | `kasse_settings` |
 
 With the category or account `01890a5d-ac96-774b-bcce-b302099a8057`:
 
@@ -51,10 +54,16 @@ With the category or account `01890a5d-ac96-774b-bcce-b302099a8057`:
 | `entered_transaction/01890a5d-ac96-774b-bcce-b302099a8057/2026-12-01` | `28bca64b-3fac-52b1-8dde-6a7a1ce968b0` |
 | `entered_subtransaction/28bca64b-3fac-52b1-8dde-6a7a1ce968b0/0` | `14ba82c4-51c1-5ecd-ba82-b995012c3b39` |
 | `transfer_counterpart/01890a5d-ac96-774b-bcce-b302099a8057` | `9c88c356-e185-5efa-b9f0-818a4644aebf` |
+| `kasse_expense_share/01890a5d-ac96-774b-bcce-b302099a8057/01890a5d-ac96-774b-bcce-b302099a8058` | `59e3c5dc-b2f6-5e0e-b60b-c633fce6253c` |
+| `kasse_settings` | `dc4d2efb-fc5e-50ce-bc28-ad7ed9468581` |
 
 So two writers that enter the same occurrence of a split or a transfer make the same parts and counterpart, and two
 that make the same side a transfer make one counterpart. A side that becomes a transfer again after its counterpart
 was deleted brings that counterpart back: it writes the counterpart's fields anew and clears its `deleted_at`.
+
+The odd cents of a Kasse expense's split go to tied people in turns by its rotation (ADR 0034): the last 32 bits of its
+id as an unsigned number, the last eight hex digits, so `01890a5d-ac96-774b-bcce-b302099a8057` turns by `0x099a8057`
+(161120343).
 
 ## Scheduled transactions
 

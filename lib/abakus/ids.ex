@@ -1,8 +1,8 @@
 defmodule Abakus.Ids do
   @moduledoc """
-  Ids of the Ledger's and the budget's rows (ADR 0025), made as `sync/PROTOCOL.md` describes: a new row gets a
-  UUIDv7, a row with a natural key a UUIDv5 named after that key, so every writer makes the same one. Ids are
-  lowercase UUID text.
+  Ids of the Ledger's, the budget's and the Kasse's rows (ADRs 0025 and 0033), made as `sync/PROTOCOL.md`
+  describes: a new row gets a UUIDv7, a row with a natural key a UUIDv5 named after that key, so every writer makes
+  the same one. Ids are lowercase UUID text.
   """
 
   @namespace "1d70d95f-102c-4115-966f-5db73210e37c"
@@ -38,6 +38,13 @@ defmodule Abakus.Ids do
 
   @doc "The counterpart of a transfer's side, a transaction or a subtransaction."
   def transfer_counterpart(side_id), do: named(["transfer_counterpart", side_id])
+
+  @doc "The share of a person in a Kasse expense."
+  def kasse_expense_share(expense_id, participant_id),
+    do: named(["kasse_expense_share", expense_id, participant_id])
+
+  @doc "The Kasse's settings, a single row."
+  def kasse_settings, do: named(["kasse_settings"])
 
   @doc """
   Puts the id named after a new row's category and month on its changeset, by `name` (such as `assignment/2`), once

@@ -8,7 +8,7 @@ defmodule Abakus.Kasse.Expenses.Expense do
   them; the shares follow from them. Expenses are deleted softly.
   """
 
-  use Abakus.Schema
+  use Abakus.Schema, uuid: true
 
   import Ecto.Changeset
 
@@ -126,7 +126,7 @@ defmodule Abakus.Kasse.Expenses.Expense do
 
   defp validate_payer(changeset) do
     case get_field(changeset, :paid_by_id) do
-      id when is_integer(id) and id > 0 -> changeset
+      id when is_binary(id) -> changeset
       _missing -> add_error(changeset, :paid_by_id, "Bitte angeben, wer bezahlt hat.")
     end
   end
@@ -216,7 +216,7 @@ defmodule Abakus.Kasse.Expenses.Expense do
         add_error(changeset, :amount_cents, "Der Betrag ist zu groß.")
 
       true ->
-        case shares(apply_changes(changeset), 0) do
+        case split(apply_changes(changeset), 0) do
           {:ok, shares} ->
             put_change(changeset, :parts, Enum.map(shares, &Map.delete(&1, :amount_cents)))
 
@@ -229,19 +229,30 @@ defmodule Abakus.Kasse.Expenses.Expense do
   defp parts(changeset), do: changeset |> get_field(:parts) |> Enum.map(&part/1)
 
   defp part(part) do
-    %{participant_id: Map.get(part, :participant_id) || 0, weight: Map.get(part, :weight) || 0}
+    %{participant_id: Map.get(part, :participant_id), weight: Map.get(part, :weight) || 0}
   end
 
   @doc """
-  The shares of `expense` (with its parts set by `changeset/2`) in euro cents; ties take turns
-  by `rotation`, the expense id.
+  The shares of `expense` (with its id and its parts set by `changeset/2`) in euro cents; ties take turns by its id
+  (`Abakus.Kasse.Split.rotation/1`).
   """
-  def shares(expense, rotation) do
+  def shares(expense), do: split(expense, Split.rotation(expense.id))
+
+  defp split(expense, rotation) do
     Split.split(expense.split_mode, expense.amount_cents, Enum.map(expense.parts, &part/1),
       rotation: rotation,
       original: expense.original_amount,
       currency: expense.original_currency
     )
+  end
+
+  @doc """
+  What the shares of `expense` follow from, but its id: split mode, euro cents and each person's weight, by
+  participant id.
+  """
+  def split_inputs(expense) do
+    {expense.split_mode, expense.amount_cents,
+     expense.parts |> Enum.map(&{&1.participant_id, &1.weight}) |> Enum.sort()}
   end
 
   @doc "Whether the amount was entered in another currency than euros."

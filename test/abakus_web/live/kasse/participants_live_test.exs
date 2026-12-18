@@ -26,7 +26,7 @@ defmodule AbakusWeb.Kasse.ParticipantsLiveTest do
       |> Enum.filter(&(LazyHTML.text(&1) =~ "Dora D."))
       |> Enum.map(&(&1 |> LazyHTML.attribute("id") |> hd() |> String.replace("person-", "")))
 
-    String.to_integer(id)
+    id
   end
 
   test "lists the people with their expenses and balance", %{conn: conn, h: h} do
