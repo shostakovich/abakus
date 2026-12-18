@@ -1,0 +1,267 @@
+import AbakusCore
+import Foundation
+import Testing
+
+@testable import AbakusUI
+
+@MainActor
+@Suite struct KasseExpenseFormTests {
+    private static let anna = "0190abcd-0000-7000-8000-000000000001"
+    private static let ben = "0190abcd-0000-7000-8000-000000000002"
+    private static let cleo = "0190abcd-0000-7000-8000-000000000003"
+    private static let today = DateWithoutTime(year: 2026, month: 11, day: 6)
+
+    private static let kasse = Kasse(
+        participants: [
+            KasseParticipant(id: anna, name: "Anna"), KasseParticipant(id: ben, name: "Ben"),
+            KasseParticipant(id: cleo, name: "Cleo", isArchived: true),
+        ],
+        categories: [KasseCategory(id: "food", name: "Lebensmittel")],
+        expenses: [
+            KasseExpense(
+                id: "0190abcd-0000-7000-8000-000000000e10", title: "Hotel", date: today, amount: 200,
+                paidById: anna,
+                shares: [KasseShare(participantId: anna, amount: 100), KasseShare(participantId: ben, amount: 100)]),
+            KasseExpense(
+                id: "0190abcd-0000-7000-8000-000000000e11", title: "Ferienhaus", date: today, amount: 200,
+                notes: "Drei Nächte", paidById: ben, splitMode: .percent,
+                shares: [
+                    KasseShare(participantId: anna, amount: 140, weight: 7000),
+                    KasseShare(participantId: ben, amount: 60, weight: 3000),
+                ]),
+        ])
+
+    private let dialogs = DialogStack()
+    private let store: BudgetStore
+    private let model: KasseExpensesViewModel
+
+    init() {
+        store = BudgetStore(
+            budget: RegisterFixture().budget, kasse: Self.kasse,
+            identity: SyncIdentity(participantId: Self.anna, ownsBudget: false), today: { Self.today })
+        model = KasseExpensesViewModel(store: store, dialogs: dialogs)
+    }
+
+    @Test func plusOpensANewExpensePaidByTheReaderForEveryActivePerson() throws {
+        model.addExpenseClicked()
+
+        let form = try #require(model.form)
+        #expect(form.sheetTitle == "Ausgabe hinzufügen")
+        #expect(form.confirmTitle == "Anlegen")
+        #expect(form.date == Self.today)
+        #expect(form.paidById == Self.anna)
+        #expect(form.people.map(\.name) == ["Anna", "Ben"])
+        #expect(form.people.allSatisfy { $0.isSelected })
+        #expect(form.payerChoices.map(\.name) == ["Anna", "Ben"])
+    }
+
+    @Test func savingAddsTheExpenseAndChangesTheBalanceAtOnce() throws {
+        model.addExpenseClicked()
+        let form = try #require(model.form)
+        form.title = "Wochenmarkt"
+        form.amountText = "30,01"
+        form.categoryId = "food"
+
+        #expect(form.people.compactMap(\.shareText).sorted() == ["15,00\u{a0}€", "15,01\u{a0}€"])
+        model.formConfirmed()
+
+        #expect(model.form == nil)
+        let market = try #require(store.kasse.expenses.first { $0.title == "Wochenmarkt" })
+        #expect(market.amount == decimal("30.01"))
+        #expect(market.categoryId == "food")
+        #expect(market.shares.map(\.participantId) == [Self.anna, Self.ben])
+        #expect(store.kasse.activities.first?.action == "expense_created")
+        #expect(store.kasse.activities.first?.actorId == Self.anna)
+        #expect([-25, decimal("-24.99")].contains(store.kasse.balance(of: Self.anna)))
+    }
+
+    @Test func errorsStandAtTheirFieldsAndGoWhenTheFieldChanges() throws {
+        model.addExpenseClicked()
+        let form = try #require(model.form)
+        model.formConfirmed()
+        #expect(form.errors == [.amount: "Bitte einen Betrag eingeben."])
+
+        form.amountText = "12"
+        form.selectAllClicked()
+        model.formConfirmed()
+        #expect(
+            form.errors == [
+                .title: "Bitte einen Titel angeben.",
+                .parts: "Mindestens eine Person muss an der Ausgabe beteiligt sein.",
+            ])
+        form.title = "Kino"
+        #expect(form.errors[.title] == nil)
+        #expect(model.form != nil)
+    }
+
+    @Test func anExpenseOpensForChangingAndKeepsItsShares() throws {
+        model.expenseClicked("0190abcd-0000-7000-8000-000000000e10")
+        let form = try #require(model.form)
+        #expect(form.sheetTitle == "Ausgabe bearbeiten")
+        #expect(form.confirmTitle == "Speichern")
+        #expect(form.amountText == "200,00")
+        #expect(form.canChangeMoney)
+
+        form.title = "Hotel am See"
+        model.formConfirmed()
+
+        let hotel = try #require(store.kasse.expense("0190abcd-0000-7000-8000-000000000e10"))
+        #expect(hotel.title == "Hotel am See")
+        #expect(hotel.shares.map(\.amount) == [100, 100])
+        #expect(store.kasse.activities.first?.action == "expense_updated")
+    }
+
+    @Test func anExpenseTheAppsCannotSplitYetKeepsItsMoneyAndNote() throws {
+        model.expenseClicked("0190abcd-0000-7000-8000-000000000e11")
+        let form = try #require(model.form)
+        #expect(!form.canChangeMoney)
+        #expect(
+            form.moneySummary == [
+                "200,00\u{a0}€ · Bezahlt von Ben", "Nach Prozent: Anna 140,00\u{a0}€, Ben 60,00\u{a0}€",
+            ])
+
+        form.title = "Ferienhaus am See"
+        form.amountText = "1"
+        model.formConfirmed()
+
+        let house = try #require(store.kasse.expense("0190abcd-0000-7000-8000-000000000e11"))
+        #expect(house.title == "Ferienhaus am See")
+        #expect(house.amount == 200)
+        #expect(house.splitMode == .percent)
+        #expect(house.shares.map(\.weight) == [7000, 3000])
+        #expect(house.notes == "Drei Nächte")
+    }
+
+    @Test func deletingAsksOnceAndTakesTheExpenseOutOfTheList() throws {
+        model.expenseClicked("0190abcd-0000-7000-8000-000000000e10")
+        model.deleteClicked()
+        let question = try #require(dialogs.presented.last)
+        #expect(question.dialog.instruction == "Diese Ausgabe wirklich löschen?")
+
+        question.answer(KasseDeleteChoice.delete)
+
+        #expect(model.form == nil)
+        #expect(store.kasse.expense("0190abcd-0000-7000-8000-000000000e10") == nil)
+        #expect(store.kasse.activities.first?.action == "expense_deleted")
+    }
+
+    @Test func cancellingTheQuestionKeepsTheExpense() throws {
+        model.expenseClicked("0190abcd-0000-7000-8000-000000000e10")
+        model.deleteClicked()
+        try #require(dialogs.presented.last).answer(KasseDeleteChoice.cancel)
+
+        #expect(model.form != nil)
+        #expect(store.kasse.expense("0190abcd-0000-7000-8000-000000000e10") != nil)
+    }
+
+    private static let hotel = "0190abcd-0000-7000-8000-000000000e10"
+
+    /// Hotel, 200 € paid by Anna for Anna and Ben, as the device holds it, the device signed in as Anna.
+    private func hotelDatabase() throws -> BudgetDatabase {
+        let database = try BudgetDatabase()
+        let hotel = Self.hotel
+        var rows: [(String, String, [String: SyncValue])] = [
+            ("kasse_participants", Self.anna, ["name": .text("Anna")]),
+            ("kasse_participants", Self.ben, ["name": .text("Ben")]),
+            (
+                "kasse_expenses", hotel,
+                [
+                    "title": .text("Hotel"), "date": .text("2026-11-06"), "paid_by_id": .text(Self.anna),
+                    "amount_cents": .integer(20000), "original_amount": .integer(20000), "fx_rate": .text("1.0"),
+                ]
+            ),
+        ]
+        for person in [Self.anna, Self.ben] {
+            rows.append(
+                (
+                    "kasse_expense_shares", EntityID.kasseExpenseShare(expenseId: hotel, participantId: person),
+                    [
+                        "expense_id": .text(hotel), "participant_id": .text(person), "weight": .integer(1),
+                        "amount_cents": .integer(10000),
+                    ]
+                ))
+        }
+        try database.receive(
+            rows.flatMap { table, id, fields in
+                fields.map {
+                    SyncMessage(
+                        table: table, rowId: id, column: $0.key, value: $0.value,
+                        clock: "2026-11-01T08:00:00.000Z-0000-web")
+                }
+            })
+        try database.setIdentity(SyncIdentity(participantId: Self.anna, ownsBudget: false))
+        return database
+    }
+
+    @Test func savingTheFormWritesTheMoneyBlockWithOneClock() throws {
+        let database = try hotelDatabase()
+        let model = KasseExpensesViewModel(store: try BudgetStore.open(database, today: { Self.today }))
+
+        model.expenseClicked(Self.hotel)
+        try #require(model.form).amountText = "240,00"
+        model.formConfirmed()
+
+        let sent = try database.outbox()
+        #expect(Set(sent.map(\.clock)).count == 1)
+        #expect(
+            Set(sent.filter { $0.table == "kasse_expenses" }.map(\.column)) == [
+                "paid_by_id", "reimbursement", "amount_cents", "original_amount", "original_currency", "fx_rate",
+                "fx_source", "split_mode",
+            ])
+        #expect(
+            sent.filter { $0.table == "kasse_expense_shares" && $0.column == "amount_cents" }.map(\.value) == [
+                .integer(12000), .integer(12000),
+            ])
+        #expect(sent.contains { $0.table == "kasse_activities" && $0.column == "action" })
+    }
+
+    @Test func aSaveKeepsWhatASyncChangedWhileTheFormWasOpen() throws {
+        let database = try hotelDatabase()
+        let store = try BudgetStore.open(database, today: { Self.today })
+        let model = KasseExpensesViewModel(store: store)
+        model.expenseClicked(Self.hotel)
+
+        let later = "2026-11-06T09:00:00.000Z-0000-web"
+        try store.receive(
+            [
+                SyncMessage(
+                    table: "kasse_expenses", rowId: Self.hotel, column: "amount_cents", value: .integer(30000),
+                    clock: later),
+                SyncMessage(
+                    table: "kasse_expenses", rowId: Self.hotel, column: "original_amount", value: .integer(30000),
+                    clock: later),
+                SyncMessage(
+                    table: "kasse_expenses", rowId: Self.hotel, column: "notes", value: .text("Mit Frühstück"),
+                    clock: later),
+            ]
+                + [Self.anna, Self.ben].map {
+                    SyncMessage(
+                        table: "kasse_expense_shares",
+                        rowId: EntityID.kasseExpenseShare(expenseId: Self.hotel, participantId: $0),
+                        column: "amount_cents",
+                        value: .integer(15000), clock: later)
+                })
+        try #require(model.form).title = "Hotel am See"
+        model.formConfirmed()
+
+        let hotel = try #require(store.kasse.expense(Self.hotel))
+        #expect([hotel.title, hotel.notes] == ["Hotel am See", "Mit Frühstück"])
+        #expect(hotel.amount == 300)
+        #expect(
+            Set(try database.outbox().map { "\($0.table).\($0.column)" }).subtracting(
+                [
+                    "kasse_activities.actor_id", "kasse_activities.action", "kasse_activities.expense_id",
+                    "kasse_activities.details", "kasse_activities.inserted_at",
+                ]) == ["kasse_expenses.title"])
+    }
+
+    @Test func onlyAParticipantEntersExpenses() {
+        let owner = KasseExpensesViewModel(
+            store: BudgetStore(
+                budget: RegisterFixture().budget, kasse: Self.kasse,
+                identity: SyncIdentity(participantId: nil, ownsBudget: true), today: { Self.today }))
+        #expect(!owner.canAddExpense)
+        owner.addExpenseClicked()
+        #expect(owner.form == nil)
+    }
+}

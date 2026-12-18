@@ -7,16 +7,27 @@ public struct Kasse: Hashable, Sendable {
     /// Archived ones too, not the deleted ones, in their order.
     public private(set) var categories: [KasseCategory]
     /// Live ones, newest first.
-    public private(set) var expenses: [KasseExpense]
+    public internal(set) var expenses: [KasseExpense]
+    /// Newest first.
+    public internal(set) var activities: [KasseActivity]
+    /// Deleted ones stay deleted: nobody brings an expense back.
+    public internal(set) var deletedExpenseIds: Set<String>
 
     public init(
-        participants: [KasseParticipant] = [], categories: [KasseCategory] = [], expenses: [KasseExpense] = []
+        participants: [KasseParticipant] = [], categories: [KasseCategory] = [], expenses: [KasseExpense] = [],
+        activities: [KasseActivity] = [], deletedExpenseIds: Set<String> = []
     ) {
         self.participants = participants.sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) }
         self.categories = categories.sorted {
             ($0.position, $0.name.lowercased(), $0.id) < ($1.position, $1.name.lowercased(), $1.id)
         }
-        self.expenses = expenses.sorted { ($0.date, $0.id) > ($1.date, $1.id) }
+        self.expenses = expenses.sorted(by: Self.newestFirst)
+        self.activities = activities.sorted { $0.id > $1.id }
+        self.deletedExpenseIds = deletedExpenseIds
+    }
+
+    static func newestFirst(_ lhs: KasseExpense, _ rhs: KasseExpense) -> Bool {
+        (lhs.date, lhs.id) > (rhs.date, rhs.id)
     }
 
     public init(syncedRows rows: SyncRows) {
@@ -28,7 +39,13 @@ public struct Kasse: Hashable, Sendable {
             categories: live("kasse_categories").map { KasseCategory(id: $0.key, row: $0.value) },
             expenses: live("kasse_expenses").compactMap { id, row in
                 KasseExpense(id: id, row: row, shares: shares[id] ?? [], liveRules: rules)
-            })
+            },
+            activities: (rows["kasse_activities"] ?? [:]).map { KasseActivity(id: $0.key, row: $0.value) },
+            deletedExpenseIds: Set((rows["kasse_expenses"] ?? [:]).filter(\.value.isDeleted).keys))
+    }
+
+    public func expense(_ id: String) -> KasseExpense? {
+        expenses.first { $0.id == id }
     }
 
     public func participant(_ id: String) -> KasseParticipant? {
@@ -78,14 +95,16 @@ public struct KasseCategory: Hashable, Identifiable, Sendable {
     }
 }
 
-/// What one participant bears of an expense, in euros.
+/// What one participant bears of an expense, in euros, and their weight in its split.
 public struct KasseShare: Hashable, Sendable {
     public var participantId: String
     public var amount: Decimal
+    public var weight: Int
 
-    public init(participantId: String, amount: Decimal) {
+    public init(participantId: String, amount: Decimal, weight: Int = 1) {
         self.participantId = participantId
         self.amount = amount
+        self.weight = weight
     }
 }
 
@@ -101,15 +120,23 @@ public struct KasseExpense: Hashable, Identifiable, Sendable {
     public var isReimbursement: Bool
     public var originalAmount: Int
     public var originalCurrency: String
+    /// Units of the original currency per 1 €, as decimal text.
+    public var fxRate: String?
+    /// `ecb` or `manual` for a foreign expense.
+    public var fxSource: String?
+    public var splitMode: KasseSplitMode
+    public var recurringExpenseId: String?
     /// Made by a recurring rule that is not deleted.
     public var isRecurring: Bool
     /// By participant id; a reimbursement's one share is the recipient's.
-    public private(set) var shares: [KasseShare]
+    public internal(set) var shares: [KasseShare]
 
     public init(
         id: String, title: String, date: DateWithoutTime, amount: Decimal, notes: String = "",
         categoryId: String? = nil, paidById: String? = nil, isReimbursement: Bool = false, originalAmount: Int? = nil,
-        originalCurrency: String = "EUR", isRecurring: Bool = false, shares: [KasseShare] = []
+        originalCurrency: String = "EUR", fxRate: String? = "1.0", fxSource: String? = nil,
+        splitMode: KasseSplitMode = .equal, recurringExpenseId: String? = nil, isRecurring: Bool = false,
+        shares: [KasseShare] = []
     ) {
         self.id = id
         self.title = title
@@ -121,6 +148,10 @@ public struct KasseExpense: Hashable, Identifiable, Sendable {
         self.isReimbursement = isReimbursement
         self.originalAmount = originalAmount ?? SyncFormat.cents(amount)
         self.originalCurrency = originalCurrency
+        self.fxRate = fxRate
+        self.fxSource = fxSource
+        self.splitMode = splitMode
+        self.recurringExpenseId = recurringExpenseId
         self.isRecurring = isRecurring
         self.shares = shares.sorted { $0.participantId < $1.participantId }
     }
@@ -131,12 +162,14 @@ public struct KasseExpense: Hashable, Identifiable, Sendable {
             id: id, title: row.text("title") ?? "", date: date, amount: amount, notes: row.text("notes") ?? "",
             categoryId: row.text("category_id"), paidById: row.text("paid_by_id"),
             isReimbursement: row.bool("reimbursement") ?? false, originalAmount: row.integer("original_amount"),
-            originalCurrency: row.text("original_currency") ?? "EUR",
+            originalCurrency: row.text("original_currency") ?? "EUR", fxRate: row.text("fx_rate"),
+            fxSource: row.text("fx_source"), splitMode: row.enumValue("split_mode") ?? .equal,
+            recurringExpenseId: row.text("recurring_expense_id"),
             isRecurring: row.text("recurring_expense_id").map(liveRules.contains) ?? false,
             shares: shares.compactMap { share in
                 guard let participantId = share.text("participant_id"), let amount = share.amount("amount_cents")
                 else { return nil }
-                return KasseShare(participantId: participantId, amount: amount)
+                return KasseShare(participantId: participantId, amount: amount, weight: share.integer("weight") ?? 1)
             })
     }
 
@@ -154,6 +187,35 @@ public struct KasseExpense: Hashable, Identifiable, Sendable {
     /// What the expense changes in the person's balance: what they paid minus their share.
     public func change(for participantId: String) -> Decimal {
         (paidById == participantId ? amount : 0) - share(of: participantId)
+    }
+}
+
+/// An entry of the activity log, which its writer creates with the change and nobody changes.
+public struct KasseActivity: Hashable, Identifiable, Sendable {
+    public var id: String
+    public var actorId: String?
+    /// `expense_created`, `expense_updated`, `expense_deleted`, …
+    public var action: String
+    public var expenseId: String?
+    /// The text of a JSON object, as `KasseActivityDetails` writes it.
+    public var details: String
+    public var insertedAt: Date
+
+    public init(
+        id: String, actorId: String?, action: String, expenseId: String?, details: String, insertedAt: Date
+    ) {
+        self.id = id
+        self.actorId = actorId
+        self.action = action
+        self.expenseId = expenseId
+        self.details = details
+        self.insertedAt = insertedAt
+    }
+
+    init(id: String, row: SyncRow) {
+        self.init(
+            id: id, actorId: row.text("actor_id"), action: row.text("action") ?? "", expenseId: row.text("expense_id"),
+            details: row.text("details") ?? "{}", insertedAt: row.moment("inserted_at") ?? .distantPast)
     }
 }
 

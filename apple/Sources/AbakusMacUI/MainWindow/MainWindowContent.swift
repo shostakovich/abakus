@@ -95,6 +95,7 @@ struct AppSheetView: View {
         case .addAccount(let form): AddAccountSheet(controller: model.accounts, form: form)
         case .closedAccounts: ClosedAccountsSheet(register: model.register)
         case .scheduled(let editor): ScheduledTransactionSheet(scheduler: model.register.scheduler, editor: editor)
+        case .kasseExpense(let form): KasseExpenseSheet(model: model.kasse, form: form)
         }
     }
 }

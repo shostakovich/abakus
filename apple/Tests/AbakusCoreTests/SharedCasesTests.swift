@@ -3,17 +3,20 @@ import Testing
 
 @testable import AbakusCore
 
-/// The cases of `sync/cases/` every writer runs: the setup's messages, then each device's in every order.
+/// The cases of `sync/cases/` every writer runs: the setup's messages, then each device's in every order. The
+/// server pushes a Kasse case's messages as the participants it names; a device takes them as they come.
 struct SharedCase: Decodable, Sendable {
     let name: String
     let setup: [SyncMessage]
     let devices: [String: [SyncMessage]]
     let rows: [String: [String: SyncRow]]
     let budget: [String: [String: [String: Int]]]
+    /// The Kasse balance of each participant in cents.
+    let balances: [String: Int]?
     let serverOnly: Bool?
 
     private enum CodingKeys: String, CodingKey {
-        case name, setup, devices, rows, budget
+        case name, setup, devices, rows, budget, balances
         case serverOnly = "server_only"
     }
 
@@ -56,7 +59,16 @@ struct SharedCase: Decodable, Sendable {
             let context = "\(shared.name), \(order.joined(separator: " before "))"
             try expectRows(shared.rows, in: database, context)
             try expectFigures(shared.budget, of: database.budget(), context)
+            try expectBalances(shared.balances ?? [:], of: database.kasse(), context)
         }
+    }
+
+    private func expectBalances(_ expected: [String: Int], of kasse: Kasse, _ context: String) {
+        for (participantId, cents) in expected {
+            #expect(
+                SyncFormat.cents(kasse.balance(of: participantId)) == cents, "balance of \(participantId): \(context)")
+        }
+        #expect(expected.keys.map(kasse.balance(of:)).reduce(0, +) == 0, "balances: \(context)")
     }
 
     private func expectRows(_ expected: [String: [String: SyncRow]], in database: BudgetDatabase, _ context: String)

@@ -8,11 +8,17 @@ public protocol BudgetStoring: AnyObject {
     func perform(_ command: BudgetCommand) throws
 }
 
+public enum KasseCommand: Hashable, Sendable {
+    /// A new expense, or a live one changed.
+    case saveExpense(KasseExpenseInput)
+    case deleteExpense(id: String)
+}
+
 @MainActor
 @Observable
 public final class BudgetStore: BudgetStoring {
     public private(set) var budget: Budget
-    /// Beside the budget, from the same database; no command changes it yet.
+    /// Beside the budget, from the same database and saved with it.
     public private(set) var kasse: Kasse
     /// Who the signed-in device is; nil before a token answer named it, as for a store without sync.
     public private(set) var identity: SyncIdentity?
@@ -21,6 +27,7 @@ public final class BudgetStore: BudgetStoring {
     public private(set) var lastSaveError: String?
     @ObservationIgnored public let database: BudgetDatabase?
     @ObservationIgnored private var savedBudget: Budget?
+    @ObservationIgnored private var savedKasse: Kasse?
     @ObservationIgnored public let today: () -> DateWithoutTime
     @ObservationIgnored private let now: () -> Date
     /// An opened budget enters due schedules only once it has pulled what other writers entered.
@@ -46,10 +53,12 @@ public final class BudgetStore: BudgetStoring {
             return BudgetStore(budget: emptyBudget, database: database, today: today, now: now)
         }
         let loaded = try database.budget()
+        let loadedKasse = try database.kasse()
         let store = BudgetStore(
-            budget: loaded, kasse: try database.kasse(), identity: try database.identity, database: database,
-            today: today, now: now)
+            budget: loaded, kasse: loadedKasse, identity: try database.identity, database: database, today: today,
+            now: now)
         store.savedBudget = loaded
+        store.savedKasse = loadedKasse
         store.awaitsPull = true
         return store
     }
@@ -85,6 +94,21 @@ public final class BudgetStore: BudgetStoring {
         let updated = try budget.applying(withStoredIds(command))
         guard updated != budget else { return }
         budget = updated
+        save()
+    }
+
+    /// The Kasse's change with its activity entry, written by the device's participant.
+    public func perform(_ command: KasseCommand) throws {
+        var updated = kasse
+        let moment = now()
+        let stamp = KasseEntryStamp(
+            activityId: EntityID.createUID(now: moment), actorId: identity?.participantId, at: moment)
+        switch command {
+        case .saveExpense(let input): try updated.saveExpense(input, stamp: stamp)
+        case .deleteExpense(let id): try updated.deleteExpense(id, stamp: stamp)
+        }
+        guard updated != kasse else { return }
+        kasse = updated
         save()
     }
 
@@ -136,6 +160,7 @@ public final class BudgetStore: BudgetStoring {
         guard let database else { return }
         try database.reset()
         savedBudget = nil
+        savedKasse = nil
         awaitsPull = false
         budget = Self.emptyBudget
         kasse = Kasse()
@@ -149,6 +174,7 @@ public final class BudgetStore: BudgetStoring {
         let received = try database.budget()
         let receivedKasse = try database.kasse()
         savedBudget = received
+        savedKasse = receivedKasse
         guard received != budget || receivedKasse != kasse else { return }
         budget = received
         kasse = receivedKasse
@@ -170,9 +196,11 @@ public final class BudgetStore: BudgetStoring {
         try? database.backUpOncePerDay(today: today())
         let changed = try database.save(budget, over: savedBudget, now: now())
         savedBudget = budget
+        let changedKasse = try kasse != savedKasse && database.save(kasse, over: savedKasse, now: now())
+        savedKasse = kasse
         hasUnsavedChanges = false
         lastSaveError = nil
-        if changed { onChange() }
+        if changed || changedKasse { onChange() }
     }
 
     public func retrySave() {

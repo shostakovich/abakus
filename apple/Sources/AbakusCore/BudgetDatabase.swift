@@ -311,6 +311,33 @@ public final class BudgetDatabase {
         return !changes.isEmpty
     }
 
+    /// All messages of one save share one clock, an expense's money block included.
+    @discardableResult
+    public func save(_ kasse: Kasse, over previous: Kasse?, now: Date) throws -> Bool {
+        let old = previous?.syncedRows ?? [:]
+        let new = kasse.syncedRows
+        var stored: [RowKey: SyncRow] = [:]
+        for key in BudgetDiff.addedRows(from: old, to: new) { stored[key] = try row(key) }
+        let changes = try KasseDiff.completingMoneyBlocks(
+            BudgetDiff.changes(from: old, to: new, stored: stored, successors: [:], deletedAt: .moment(now)),
+            old: old, new: new, storedShares: shares(ofExpense:))
+        guard !changes.isEmpty else { return false }
+        try sqlite.transaction {
+            let clock = try nextClock(now: now).description
+            try store(
+                changes.map {
+                    SyncMessage(table: $0.table, rowId: $0.rowId, column: $0.column, value: $0.value, clock: clock)
+                }, outbox: true)
+        }
+        return true
+    }
+
+    private func shares(ofExpense expenseId: String) throws -> [String: SyncRow] {
+        guard let table = SyncTable.named("kasse_expense_shares") else { return [:] }
+        let found = try sqlite.query("SELECT * FROM kasse_expense_shares WHERE expense_id = ?", [.text(expenseId)])
+        return Dictionary(uniqueKeysWithValues: found.compactMap { Self.row($0, in: table) })
+    }
+
     public func receive(_ messages: [SyncMessage]) throws {
         try sqlite.transaction { try store(messages, outbox: false) }
     }

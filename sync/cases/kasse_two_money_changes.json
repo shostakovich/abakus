@@ -1,0 +1,477 @@
+{
+  "name": "Two money changes of one expense: the later block wins whole",
+  "participants": {
+    "anna": {
+      "id": "01a0f5c0-0000-7000-8000-0000000000a1",
+      "name": "Anna"
+    },
+    "ben": {
+      "id": "01a0f5c0-0000-7000-8000-0000000000b2",
+      "name": "Ben"
+    }
+  },
+  "setup": [
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "title",
+      "value": "Hotel",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "date",
+      "value": "2026-11-01",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "category_id",
+      "value": null,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "notes",
+      "value": "",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "paid_by_id",
+      "value": "01a0f5c0-0000-7000-8000-0000000000a1",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "reimbursement",
+      "value": false,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "amount_cents",
+      "value": 20000,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "original_amount",
+      "value": 20000,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "original_currency",
+      "value": "EUR",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "fx_rate",
+      "value": "1.0",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "fx_source",
+      "value": null,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expenses",
+      "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+      "column": "split_mode",
+      "value": "equal",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expense_shares",
+      "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+      "column": "weight",
+      "value": 1,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expense_shares",
+      "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+      "column": "amount_cents",
+      "value": 10000,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expense_shares",
+      "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+      "column": "deleted_at",
+      "value": null,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expense_shares",
+      "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+      "column": "weight",
+      "value": 1,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expense_shares",
+      "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+      "column": "amount_cents",
+      "value": 10000,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expense_shares",
+      "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+      "column": "deleted_at",
+      "value": null,
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expense_shares",
+      "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+      "column": "expense_id",
+      "value": "01a0f5c0-0000-7000-8000-000000000e10",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expense_shares",
+      "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+      "column": "participant_id",
+      "value": "01a0f5c0-0000-7000-8000-0000000000a1",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expense_shares",
+      "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+      "column": "expense_id",
+      "value": "01a0f5c0-0000-7000-8000-000000000e10",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    },
+    {
+      "table": "kasse_expense_shares",
+      "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+      "column": "participant_id",
+      "value": "01a0f5c0-0000-7000-8000-0000000000b2",
+      "clock": "2026-11-01T08:00:00.000Z-0000-setup"
+    }
+  ],
+  "devices": {
+    "anna": [
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "paid_by_id",
+        "value": "01a0f5c0-0000-7000-8000-0000000000a1",
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "reimbursement",
+        "value": false,
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "amount_cents",
+        "value": 24000,
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "original_amount",
+        "value": 24000,
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "original_currency",
+        "value": "EUR",
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "fx_rate",
+        "value": "1.0",
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "fx_source",
+        "value": null,
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "split_mode",
+        "value": "equal",
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+        "column": "weight",
+        "value": 1,
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+        "column": "amount_cents",
+        "value": 12000,
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+        "column": "deleted_at",
+        "value": null,
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+        "column": "weight",
+        "value": 1,
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+        "column": "amount_cents",
+        "value": 12000,
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+        "column": "deleted_at",
+        "value": null,
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_activities",
+        "row_id": "01a0f5c0-0000-7000-8000-0000000000f1",
+        "column": "actor_id",
+        "value": "01a0f5c0-0000-7000-8000-0000000000a1",
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_activities",
+        "row_id": "01a0f5c0-0000-7000-8000-0000000000f1",
+        "column": "action",
+        "value": "expense_updated",
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_activities",
+        "row_id": "01a0f5c0-0000-7000-8000-0000000000f1",
+        "column": "expense_id",
+        "value": "01a0f5c0-0000-7000-8000-000000000e10",
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_activities",
+        "row_id": "01a0f5c0-0000-7000-8000-0000000000f1",
+        "column": "details",
+        "value": "{\"title\":\"Hotel\",\"amount_cents\":24000,\"changes\":[{\"field\":\"Betrag\",\"old\":\"200,00 €\",\"new\":\"240,00 €\"},{\"field\":\"Originalbetrag\",\"old\":\"200,00 €\",\"new\":\"240,00 €\"},{\"field\":\"Aufteilung\",\"old\":\"Gleichmäßig: Anna 100,00 €, Ben 100,00 €\",\"new\":\"Gleichmäßig: Anna 120,00 €, Ben 120,00 €\"}]}",
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      },
+      {
+        "table": "kasse_activities",
+        "row_id": "01a0f5c0-0000-7000-8000-0000000000f1",
+        "column": "inserted_at",
+        "value": "2026-11-02T10:00:00.000000Z",
+        "clock": "2026-11-02T10:00:00.000Z-0000-anna"
+      }
+    ],
+    "ben": [
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "paid_by_id",
+        "value": "01a0f5c0-0000-7000-8000-0000000000a1",
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "reimbursement",
+        "value": false,
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "amount_cents",
+        "value": 20000,
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "original_amount",
+        "value": 20000,
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "original_currency",
+        "value": "EUR",
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "fx_rate",
+        "value": "1.0",
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "fx_source",
+        "value": null,
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expenses",
+        "row_id": "01a0f5c0-0000-7000-8000-000000000e10",
+        "column": "split_mode",
+        "value": "percent",
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+        "column": "weight",
+        "value": 7000,
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+        "column": "amount_cents",
+        "value": 14000,
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "da4047ae-ae5e-5d3d-940e-e986dda34939",
+        "column": "deleted_at",
+        "value": null,
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+        "column": "weight",
+        "value": 3000,
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+        "column": "amount_cents",
+        "value": 6000,
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_expense_shares",
+        "row_id": "ff725096-e7ee-55d7-9080-1b0066e90f09",
+        "column": "deleted_at",
+        "value": null,
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_activities",
+        "row_id": "01a0f5c0-0000-7000-8000-0000000000f2",
+        "column": "actor_id",
+        "value": "01a0f5c0-0000-7000-8000-0000000000b2",
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_activities",
+        "row_id": "01a0f5c0-0000-7000-8000-0000000000f2",
+        "column": "action",
+        "value": "expense_updated",
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_activities",
+        "row_id": "01a0f5c0-0000-7000-8000-0000000000f2",
+        "column": "expense_id",
+        "value": "01a0f5c0-0000-7000-8000-000000000e10",
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_activities",
+        "row_id": "01a0f5c0-0000-7000-8000-0000000000f2",
+        "column": "details",
+        "value": "{\"title\":\"Hotel\",\"amount_cents\":20000,\"changes\":[{\"field\":\"Aufteilung\",\"old\":\"Gleichmäßig: Anna 100,00 €, Ben 100,00 €\",\"new\":\"Nach Prozent: Anna 140,00 €, Ben 60,00 €\"}]}",
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      },
+      {
+        "table": "kasse_activities",
+        "row_id": "01a0f5c0-0000-7000-8000-0000000000f2",
+        "column": "inserted_at",
+        "value": "2026-11-02T10:05:00.000000Z",
+        "clock": "2026-11-02T10:05:00.000Z-0000-ben"
+      }
+    ]
+  },
+  "rows": {
+    "kasse_expenses": {
+      "01a0f5c0-0000-7000-8000-000000000e10": {
+        "amount_cents": 20000,
+        "split_mode": "percent",
+        "deleted_at": null
+      }
+    },
+    "kasse_expense_shares": {
+      "da4047ae-ae5e-5d3d-940e-e986dda34939": {
+        "weight": 7000,
+        "amount_cents": 14000,
+        "deleted_at": null
+      },
+      "ff725096-e7ee-55d7-9080-1b0066e90f09": {
+        "weight": 3000,
+        "amount_cents": 6000,
+        "deleted_at": null
+      }
+    },
+    "kasse_activities": {
+      "01a0f5c0-0000-7000-8000-0000000000f1": {
+        "actor_id": "01a0f5c0-0000-7000-8000-0000000000a1",
+        "action": "expense_updated"
+      },
+      "01a0f5c0-0000-7000-8000-0000000000f2": {
+        "actor_id": "01a0f5c0-0000-7000-8000-0000000000b2",
+        "action": "expense_updated"
+      }
+    }
+  },
+  "budget": {},
+  "balances": {
+    "01a0f5c0-0000-7000-8000-0000000000a1": 6000,
+    "01a0f5c0-0000-7000-8000-0000000000b2": -6000
+  }
+}

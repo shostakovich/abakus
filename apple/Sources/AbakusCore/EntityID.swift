@@ -53,6 +53,10 @@ public enum EntityID {
         named("transfer_counterpart", sideId)
     }
 
+    public static func kasseExpenseShare(expenseId: String, participantId: String) -> String {
+        named("kasse_expense_share", expenseId, participantId)
+    }
+
     private static let namespace: [UInt8] = [
         0x1d, 0x70, 0xd9, 0x5f, 0x10, 0x2c, 0x41, 0x15, 0x96, 0x6f, 0x5d, 0xb7, 0x32, 0x10, 0xe3, 0x7c,
     ]

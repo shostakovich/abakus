@@ -121,11 +121,15 @@
                     } else {
                         tabs
                     }
-                    // The Kasse adds no transaction.
-                    if navigation.area == .finanzen {
-                        AddTransactionButton(
-                            register: model.register, isEnabled: navigation.canAddTransaction, size: Self.height,
-                            onAdd: onAdd)
+                    switch navigation.area {
+                    case .finanzen:
+                        AddButton(
+                            title: RegisterViewModel.addTitle, isEnabled: navigation.canAddTransaction,
+                            size: Self.height, onAdd: onAdd)
+                    case .kasse:
+                        AddButton(
+                            title: KasseExpenseForm.newTitle, isEnabled: model.kasse.canAddExpense, size: Self.height,
+                            onAdd: model.kasse.addExpenseClicked)
                     }
                 }
                 .frame(maxWidth: Self.maxWidth)
@@ -242,8 +246,8 @@
         }
     }
 
-    private struct AddTransactionButton: View {
-        let register: RegisterViewModel
+    private struct AddButton: View {
+        let title: String
         let isEnabled: Bool
         let size: CGFloat
         let onAdd: () -> Void
@@ -254,9 +258,9 @@
                 .foregroundStyle(ThemeColor.text)
                 .glassEffect(.regular.interactive(), in: .circle)
                 .disabled(!isEnabled)
-                .accessibilityLabel(RegisterViewModel.addTitle)
+                .accessibilityLabel(title)
                 .accessibilityShowsLargeContentViewer {
-                    Label(RegisterViewModel.addTitle, systemImage: "plus")
+                    Label(title, systemImage: "plus")
                 }
         }
 

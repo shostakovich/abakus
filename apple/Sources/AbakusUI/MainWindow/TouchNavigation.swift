@@ -142,7 +142,9 @@ public final class TouchNavigation {
     public var showsPayeeSheet: Bool { app.payeeSettings != nil && settingsPath.isEmpty }
 
     /// A sheet is up: the dock fades back, dialogs show over the sheet, and ⌘B, ⌘T, ⌘, and ⌘N wait.
-    public var showsSheet: Bool { app.showsScreenSheet || app.accounts.isPresenting || showsPayeeSheet }
+    public var showsSheet: Bool {
+        app.showsScreenSheet || app.accounts.isPresenting || showsPayeeSheet || app.kasse.form != nil
+    }
 
     /// "Auswählen" and the reconciliation put their bars in the dock's place.
     public var barTakesDocksPlace: Bool {

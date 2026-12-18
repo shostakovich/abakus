@@ -162,7 +162,8 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   first time on the budget
 - Areas as on the web: a device signed in by a Kasse participant who owns the budget holds Finanzen and the Kasse,
   else only the one it may use. The dock holds the shown area's tabs, then Einstellungen, which belongs to both:
-  Finanzen Budget and Konten with the "+", the Kasse Ausgaben (receipt) without it. With two
+  Finanzen Budget and Konten with the "+" for "Neue Buchung", the Kasse Ausgaben (receipt) with the "+" for "Ausgabe
+  hinzufügen", which only a participant has enabled. With two
   areas every tab root leads its navigation bar with the shown area's symbol (wallet.bifold, receipt) as a menu,
   "Bereich wechseln", as the web's top bar does on phones: Finanzen and Kasse with the system's check mark before the
   shown one. An area comes back on the tab it was left on, and the app opens in the area last shown; ⌘B and ⌘T
@@ -176,6 +177,14 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   four or more, a reimbursement "Ben an Anna") with a foreign expense's original amount ("1.200,00 THB"); the full
   date and "Dein Saldo: +15,00 €", red below zero, or "Du bist nicht beteiligt". "Noch keine Ausgaben." while
   there are none, "Keine Ausgaben gefunden." with "Filter zurücksetzen" while a search or filter finds none
+- The expense sheet, "Ausgabe hinzufügen" or "Ausgabe bearbeiten" from a tapped card: the web's fields in its order
+  as grouped rows, Titel ("z. B. Einkauf Wochenmarkt"), Datum, Kategorie ("Keine Kategorie"), then Bezahlt von and
+  Betrag with "€", then "Für wen?" with "Alle auswählen"/"Keine auswählen" in its header, a row per person with a
+  check circle and the share the equal split gives, and "Wähle, für wen bezahlt wurde." below. A new expense is
+  today's, paid by the reader for every active person; the checkmark reads "Anlegen", for a saved one "Speichern",
+  which ends with "Löschen" as a block of its own, asking the web's "Diese Ausgabe wirklich löschen?". An expense
+  the apps cannot split yet (a reimbursement, another split mode or currency) shows its money read-only with "Betrag
+  und Aufteilung dieser Ausgabe lassen sich bisher nur im Web ändern." Errors stand in red under their field
 - Tab roots have inline titles, as the budget's month menu needs one
 - Labels end without the Mac's dialog ellipsis ("Konto bearbeiten", "Einstellungen", "Neue Kategorie"), in menus,
   buttons and the iPad's keyboard menu bar; an ellipsis that means "in progress" stays
@@ -272,7 +281,9 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
 - Ausgaben as on the web and the iPhone: "Dein Saldo" above a row with the search field, the pickers Kategorie and
   Person, and "Filter zurücksetzen" while one is set; then the expenses under the period headings, a row with the
   category's symbol, the title (↻ for a recurring one), who paid for whom and "Dein Saldo" below it, and the
-  amount, a foreign expense's original amount and the date at the trailing edge
+  amount, a foreign expense's original amount and the date at the trailing edge. "+" in the toolbar adds an
+  expense and a double click opens one, in a form sheet with the iPhone's fields as label-left rows, "Für wen?" as
+  checkboxes with each share, and "Löschen" in red on the left of the footer
 
 ## Register
 

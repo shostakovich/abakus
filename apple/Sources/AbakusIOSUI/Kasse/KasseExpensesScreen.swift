@@ -2,8 +2,8 @@
     import AbakusUI
     import SwiftUI
 
-    /// The Kasse's Ausgaben: "Dein Saldo" on top, then the expenses under period headings as phone cards; the search
-    /// stays in view under the title, the filters are a menu in the bar.
+    /// The Kasse's Ausgaben: "Dein Saldo" on top, then the expenses under period headings as phone cards, which open
+    /// the expense; the search stays in view under the title, the filters are a menu in the bar.
     struct KasseExpensesScreen: View {
         @Bindable var model: KasseExpensesViewModel
 
@@ -15,7 +15,14 @@
                 }
                 ForEach(sections) { section in
                     Section {
-                        ForEach(section.rows) { KasseExpenseCard(row: $0) }
+                        ForEach(section.rows) { row in
+                            Button {
+                                model.expenseClicked(row.id)
+                            } label: {
+                                KasseExpenseCard(row: row)
+                            }
+                            .buttonStyle(.plain)
+                        }
                     } header: {
                         Text(section.title)
                     }
@@ -100,6 +107,7 @@
                     .foregroundStyle(ThemeColor.secondaryText)
                 }
             }
+            .contentShape(Rectangle())
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(row.accessibilityLabel)
         }

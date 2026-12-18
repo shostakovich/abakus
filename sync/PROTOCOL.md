@@ -67,7 +67,7 @@ was deleted brings that counterpart back: it writes the counterpart's fields ane
 
 The odd cents of a Kasse expense's split go to tied people in turns by its rotation (ADR 0034): the last 32 bits of its
 id as an unsigned number, the last eight hex digits, so `01890a5d-ac96-774b-bcce-b302099a8057` turns by `0x099a8057`
-(161120343).
+(161120343). The examples in `sync/examples/kasse_split.json` show it (see [Shared cases](#shared-cases)).
 
 ## Scheduled transactions
 
@@ -366,6 +366,12 @@ So the apps took the Kasse's tables and `transactions.kasse_expense_id`.
 
 `sync/cases/` holds cases every implementation runs: a case's `setup` messages, then each device's messages in
 every order, must give the `rows` (the listed columns of each row, as JSON values) and the `budget` figures (per
-month and category: `assigned`, `activity`, `available`). A case with `"server_only": true` checks a rule only the
+month and category: `assigned`, `activity`, `available`), and a case of the Kasse the `balances`, each participant's
+Kasse balance in cents, which add up to zero. A Kasse case names its `participants` by device (`{"anna": {"id",
+"name"}}`): the server has them before the setup and takes each device's messages as its participant's, the setup
+as the first one's. A case with `"server_only": true` checks a rule only the
 server applies, such as merging names, and the apps leave it out. The Elixir tests run them
 (`test/abakus/sync/shared_cases_test.exs`), the Swift tests too (`apple/Tests/AbakusCoreTests/SharedCasesTests.swift`).
+
+`sync/examples/kasse_split.json` holds splits of a Kasse expense, their rotation included, that every writer
+computes alike: the shares in cents by participant, or the error a split gives.

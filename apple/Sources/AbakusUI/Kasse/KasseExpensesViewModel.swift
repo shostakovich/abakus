@@ -66,8 +66,12 @@ public struct KasseChoice: Identifiable, Hashable, Sendable {
     public var name: String
 }
 
+enum KasseDeleteChoice: Hashable, Sendable {
+    case cancel, delete
+}
+
 /// The Kasse's Ausgaben as on the web: the reader's balance, the search with its filters, and the group's expenses
-/// newest first under period headings.
+/// newest first under period headings; "+" adds an expense and an expense opens for changing and deleting.
 @MainActor
 @Observable
 public final class KasseExpensesViewModel {
@@ -86,13 +90,73 @@ public final class KasseExpensesViewModel {
     /// From this many active people a split among all of them reads "alle".
     private static let everybodyFrom = 4
 
+    nonisolated public static let deleteQuestion = "Diese Ausgabe wirklich löschen?"
+    nonisolated public static let deleteDetail =
+        "Sie verschwindet aus Liste und Salden; im Aktivitätsprotokoll bleibt sie sichtbar."
+
     @ObservationIgnored private let store: BudgetStore
+    @ObservationIgnored private let dialogs: DialogStack
     public var search = ""
     public var categoryId: String?
     public var personId: String?
+    /// The expense being added or changed.
+    public private(set) var form: KasseExpenseForm?
 
-    public init(store: BudgetStore) {
+    public init(store: BudgetStore, dialogs: DialogStack = DialogStack()) {
         self.store = store
+        self.dialogs = dialogs
+    }
+
+    /// Only a participant enters expenses, as the activity log names them.
+    public var canAddExpense: Bool { reader != nil }
+
+    public func addExpenseClicked() {
+        guard form == nil, canAddExpense else { return }
+        form = KasseExpenseForm(new: EntityID.createUID(), kasse: kasse, payer: reader, today: store.today())
+    }
+
+    public func expenseClicked(_ id: String) {
+        guard form == nil, canAddExpense, let expense = kasse.expense(id) else { return }
+        form = KasseExpenseForm(editing: expense, kasse: kasse)
+    }
+
+    public func formCancelled() {
+        form = nil
+    }
+
+    /// Errors stand at their fields; an expense deleted meanwhile closes the form with a message.
+    public func formConfirmed() {
+        guard let form else { return }
+        do {
+            try store.perform(.saveExpense(form.input(over: kasse.expense(form.expenseId)).get()))
+            self.form = nil
+        } catch let error as KasseExpenseError {
+            if let message = error.messages[.expense] {
+                self.form = nil
+                dialogs.show(.message("Die Ausgabe ließ sich nicht sichern.", message))
+            } else {
+                form.errors = error.messages
+            }
+        } catch {
+            form.errors = [.expense: error.localizedDescription]
+        }
+    }
+
+    public func deleteClicked() {
+        guard let form, !form.isNew else { return }
+        dialogs.ask(
+            TaskDialog<KasseDeleteChoice>(
+                instruction: Self.deleteQuestion, content: Self.deleteDetail,
+                buttons: [
+                    .init(.cancel, title: "Abbrechen"),
+                    .init(.delete, title: KasseExpenseForm.deleteTitle, isDefault: true),
+                ],
+                dismissal: .cancel)
+        ) { [weak self] answer in
+            guard let self, answer.choice == .delete, self.form === form else { return }
+            try? store.perform(.deleteExpense(id: form.expenseId))
+            self.form = nil
+        }
     }
 
     private var kasse: Kasse { store.kasse }

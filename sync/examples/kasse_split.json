@@ -1,0 +1,454 @@
+{
+  "description": "Splits of a Kasse expense that every writer computes alike (ADR 0034): total and shares in euro cents, ties taking turns by the expense id's rotation.",
+  "examples": [
+    {
+      "name": "Wochenmarkt for Anna and Ben, even rotation",
+      "mode": "equal",
+      "total": 3001,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 0
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 0
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 1501,
+        "01890a5d-ac96-774b-bcce-000000000002": 1500
+      }
+    },
+    {
+      "name": "Wochenmarkt for Anna and Ben, odd rotation",
+      "mode": "equal",
+      "total": 3001,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000001",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 0
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 0
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 1500,
+        "01890a5d-ac96-774b-bcce-000000000002": 1501
+      }
+    },
+    {
+      "name": "equal even",
+      "mode": "equal",
+      "total": 900,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000003",
+          "weight": 1
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 300,
+        "01890a5d-ac96-774b-bcce-000000000002": 300,
+        "01890a5d-ac96-774b-bcce-000000000003": 300
+      }
+    },
+    {
+      "name": "equal three, start 1",
+      "mode": "equal",
+      "total": 1000,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000001",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000003",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 1
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 333,
+        "01890a5d-ac96-774b-bcce-000000000002": 334,
+        "01890a5d-ac96-774b-bcce-000000000003": 333
+      }
+    },
+    {
+      "name": "equal two cents, start 2",
+      "mode": "equal",
+      "total": 1001,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000002",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000003",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 1
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 334,
+        "01890a5d-ac96-774b-bcce-000000000002": 333,
+        "01890a5d-ac96-774b-bcce-000000000003": 334
+      }
+    },
+    {
+      "name": "equal rotation wraps around",
+      "mode": "equal",
+      "total": 1000,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000003",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000003",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 1
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 334,
+        "01890a5d-ac96-774b-bcce-000000000002": 333,
+        "01890a5d-ac96-774b-bcce-000000000003": 333
+      }
+    },
+    {
+      "name": "equal one cent among three",
+      "mode": "equal",
+      "total": 1,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000003",
+          "weight": 1
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 1,
+        "01890a5d-ac96-774b-bcce-000000000002": 0,
+        "01890a5d-ac96-774b-bcce-000000000003": 0
+      }
+    },
+    {
+      "name": "equal rotation from a large id",
+      "mode": "equal",
+      "total": 1000,
+      "expense_id": "01890a5d-ac96-774b-bcce-0000099a8057",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000003",
+          "weight": 1
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 334,
+        "01890a5d-ac96-774b-bcce-000000000002": 333,
+        "01890a5d-ac96-774b-bcce-000000000003": 333
+      }
+    },
+    {
+      "name": "shares: the largest remainder goes first",
+      "mode": "shares",
+      "total": 5,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000001",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 2
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000003",
+          "weight": 1
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 3,
+        "01890a5d-ac96-774b-bcce-000000000002": 1,
+        "01890a5d-ac96-774b-bcce-000000000003": 1
+      }
+    },
+    {
+      "name": "shares: only the tied rotate",
+      "mode": "shares",
+      "total": 6,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000001",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 2
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000003",
+          "weight": 1
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 3,
+        "01890a5d-ac96-774b-bcce-000000000002": 1,
+        "01890a5d-ac96-774b-bcce-000000000003": 2
+      }
+    },
+    {
+      "name": "shares with zero",
+      "mode": "shares",
+      "total": 1000,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 0
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 1000,
+        "01890a5d-ac96-774b-bcce-000000000002": 0
+      }
+    },
+    {
+      "name": "percent 70/30",
+      "mode": "percent",
+      "total": 1999,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 7000
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 3000
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 1399,
+        "01890a5d-ac96-774b-bcce-000000000002": 600
+      }
+    },
+    {
+      "name": "percent 50/50 rotated",
+      "mode": "percent",
+      "total": 101,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000007",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 5000
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 5000
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 50,
+        "01890a5d-ac96-774b-bcce-000000000002": 51
+      }
+    },
+    {
+      "name": "amounts of a foreign original",
+      "mode": "amount",
+      "total": 909,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000003",
+          "weight": 334
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 333
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 333
+        }
+      ],
+      "original": 1000,
+      "currency": "USD",
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 303,
+        "01890a5d-ac96-774b-bcce-000000000002": 303,
+        "01890a5d-ac96-774b-bcce-000000000003": 303
+      }
+    },
+    {
+      "name": "amounts unaffected by the rotation",
+      "mode": "amount",
+      "total": 1000,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000001",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 250
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 750
+        }
+      ],
+      "shares": {
+        "01890a5d-ac96-774b-bcce-000000000001": 250,
+        "01890a5d-ac96-774b-bcce-000000000002": 750
+      }
+    },
+    {
+      "name": "nobody",
+      "mode": "equal",
+      "total": 100,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [],
+      "error": "Mindestens eine Person muss an der Ausgabe beteiligt sein."
+    },
+    {
+      "name": "amount zero",
+      "mode": "equal",
+      "total": 0,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        }
+      ],
+      "error": "Der Betrag muss größer als 0 sein."
+    },
+    {
+      "name": "amount too large",
+      "mode": "equal",
+      "total": 1000000000001,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        }
+      ],
+      "error": "Der Betrag ist zu groß."
+    },
+    {
+      "name": "a person twice",
+      "mode": "equal",
+      "total": 100,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 1
+        }
+      ],
+      "error": "Eine Person ist in der Aufteilung doppelt aufgeführt."
+    },
+    {
+      "name": "negative shares",
+      "mode": "shares",
+      "total": 100,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": -1
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 2
+        }
+      ],
+      "error": "Anteile dürfen nicht negativ sein."
+    },
+    {
+      "name": "percent not 100",
+      "mode": "percent",
+      "total": 100,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 5000
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 4000
+        }
+      ],
+      "error": "Die Prozente müssen zusammen 100 % ergeben (aktuell 90,00 %)."
+    },
+    {
+      "name": "amounts that miss the total",
+      "mode": "amount",
+      "total": 1000,
+      "expense_id": "01890a5d-ac96-774b-bcce-000000000000",
+      "parts": [
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000001",
+          "weight": 500
+        },
+        {
+          "participant_id": "01890a5d-ac96-774b-bcce-000000000002",
+          "weight": 400
+        }
+      ],
+      "error": "Die Beträge müssen zusammen 10,00 € ergeben (aktuell 9,00 €)."
+    }
+  ]
+}

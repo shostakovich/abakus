@@ -1,9 +1,11 @@
 import AbakusUI
 import SwiftUI
 
-/// The Kasse's Ausgaben: "Dein Saldo", the search with its filters, then the expenses under period headings.
+/// The Kasse's Ausgaben: "Dein Saldo", the search with its filters, then the expenses under period headings; "+" in
+/// the toolbar adds an expense and a double click opens one.
 struct KasseExpensesView: View {
     @Bindable var model: KasseExpensesViewModel
+    @State private var selection: String?
 
     var body: some View {
         let sections = model.sections
@@ -13,16 +15,27 @@ struct KasseExpensesView: View {
             if sections.isEmpty {
                 emptyState
             } else {
-                List {
+                List(selection: $selection) {
                     ForEach(sections) { section in
                         Section(section.title) {
-                            ForEach(section.rows) { KasseExpenseLine(row: $0) }
+                            ForEach(section.rows) { KasseExpenseLine(row: $0).tag($0.id) }
                         }
                     }
+                }
+                .contextMenu(forSelectionType: String.self) { _ in
+                } primaryAction: { ids in
+                    if let id = ids.first { model.expenseClicked(id) }
                 }
             }
         }
         .navigationTitle(KasseExpensesViewModel.title)
+        .toolbar {
+            ToolbarItem(placement: .primaryAction) {
+                Button(KasseExpenseForm.newTitle, systemImage: "plus", action: model.addExpenseClicked)
+                    .disabled(!model.canAddExpense)
+                    .help(KasseExpenseForm.newTitle)
+            }
+        }
     }
 
     private var header: some View {

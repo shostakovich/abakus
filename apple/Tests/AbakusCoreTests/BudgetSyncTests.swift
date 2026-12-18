@@ -304,6 +304,43 @@ private var hasKeychain: Bool {
         #expect(try store.database?.outbox().isEmpty == true)
     }
 
+    @Test func anExpenseEnteredOfflineChangesTheBalanceAtOnceAndGoesOutWithTheNextSync() async throws {
+        let ben = "0190abcd-0000-7000-8000-000000000002"
+        server.identity = SyncIdentity(participantId: Self.anna, ownsBudget: false)
+        server.snapshot.tables["kasse_participants"] = [
+            SyncSnapshot.Row(id: Self.anna, fields: ["name": .text("Anna")]),
+            SyncSnapshot.Row(id: ben, fields: ["name": .text("Ben")]),
+        ]
+        let (store, sync) = try await signedIn()
+        server.offline = true
+        let id = EntityID.createUID()
+
+        try store.perform(
+            .saveExpense(
+                KasseExpenseInput(
+                    id: id, title: "Wochenmarkt", date: october23, paidById: Self.anna, amount: decimal("30.01"),
+                    parts: [KasseSplitPart(participantId: Self.anna), KasseSplitPart(participantId: ben)])))
+
+        #expect(store.kasse.expenses.map(\.title) == ["Wochenmarkt"])
+        #expect([15, decimal("15.01")].contains(store.kasse.balance(of: Self.anna)))
+        #expect(await sync.syncOnce() == .failed)
+        #expect(sync.pendingChanges == 1)
+
+        server.offline = false
+        #expect(await sync.syncOnce() == .synced(quiet: false))
+        let shares = server.messages(from: "mac-1").filter {
+            $0.table == "kasse_expense_shares" && $0.column == "amount_cents"
+        }
+        #expect(shares.count == 2)
+        #expect(
+            shares.compactMap { if case .integer(let cents) = $0.value { cents } else { nil } }.reduce(0, +) == 3001)
+        #expect(
+            server.messages(from: "mac-1").contains {
+                $0.table == "kasse_activities" && $0.column == "actor_id" && $0.value == .text(Self.anna)
+            })
+        #expect(sync.pendingChanges == 0)
+    }
+
     @Test func aWaitingRequestReturnsAChangeFromAnotherDevice() async throws {
         let (store, sync) = try await signedIn()
         let account = store.budget.accounts[0].id

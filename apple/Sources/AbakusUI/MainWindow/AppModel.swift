@@ -50,7 +50,7 @@ public final class AppModel {
         sidebar = SidebarViewModel(store: store, navigation: navigation, defaults: defaults, budgetSettings: settings)
         register = RegisterViewModel(store: store, navigation: navigation, dialogs: dialogs)
         budget = BudgetViewModel(store: store, navigation: navigation, dialogs: dialogs, settings: budgetSettings)
-        kasse = KasseExpensesViewModel(store: store)
+        kasse = KasseExpensesViewModel(store: store, dialogs: dialogs)
         if let settings { register.restoreViewStates(from: RegisterViewStateStore(settings: settings)) }
         sidebar.sync = sync
         sidebar.device = device
@@ -94,6 +94,7 @@ public final class AppModel {
 
     var isAppModalOpen: Bool {
         accounts.isPresenting || saveErrorDialog != nil || register.isClosedAccountsListShown || payeeSettings != nil
+            || kasse.form != nil
     }
 
     /// An unsigned device has no budget: only the sign-in shows, and signing out returns to it.

@@ -115,7 +115,7 @@ public struct SyncTable: Sendable {
                 text("recurring_expense_id"), text("deleted_at"),
             ]),
         SyncTable(
-            "kasse_expense_shares",
+            "kasse_expense_shares", parent: ("kasse_expenses", "expense_id"),
             [
                 text("expense_id"), text("participant_id"), integer("weight"), integer("amount_cents"),
                 text("deleted_at"),
