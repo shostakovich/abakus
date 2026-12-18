@@ -59,13 +59,4 @@ extension Kasse {
         manualRates.removeAll { $0.currency == code && $0.date == date }
         logSettings(stamp, "Manueller Kurs für \(code) ab \(BudgetFormatter().dateLong(date)) gelöscht")
     }
-
-    /// `Abakus.Kasse.Activities.log_settings/2`.
-    private mutating func logSettings(_ stamp: KasseEntryStamp, _ text: String) {
-        activities.append(
-            KasseActivity(
-                id: stamp.activityId, actorId: stamp.actorId, action: "settings_updated", expenseId: nil,
-                details: KasseActivityDetails(text: text).json, insertedAt: stamp.at))
-        activities.sort { $0.id > $1.id }
-    }
 }

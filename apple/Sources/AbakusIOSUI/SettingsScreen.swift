@@ -11,8 +11,8 @@
         }
 
         let model: SyncSettingsModel?
-        /// The Kasse's rates, on a device that holds the Kasse.
-        var rates: KasseRatesViewModel?
+        /// The Kasse's pages, on a device that holds the Kasse.
+        var kasse: KasseSettingsModels?
 
         var body: some View {
             Form {
@@ -23,10 +23,25 @@
                         Label("Dieses Budget lässt sich nicht synchronisieren.", systemImage: "icloud.slash")
                     }
                 }
-                if let rates {
+                if let kasse {
                     Section("Kasse") {
                         NavigationLink {
-                            KasseRatesScreen(model: rates)
+                            KasseGroupScreen(model: kasse.group)
+                        } label: {
+                            Label(KasseGroupViewModel.title, systemImage: KasseGroupViewModel.symbol)
+                        }
+                        NavigationLink {
+                            KasseParticipantsScreen(model: kasse.participants)
+                        } label: {
+                            Label(KasseParticipantsViewModel.title, systemImage: KasseParticipantsViewModel.symbol)
+                        }
+                        NavigationLink {
+                            KasseCategoriesScreen(model: kasse.categories)
+                        } label: {
+                            Label(KasseCategoriesViewModel.title, systemImage: KasseCategoriesViewModel.symbol)
+                        }
+                        NavigationLink {
+                            KasseRatesScreen(model: kasse.rates)
                         } label: {
                             Label(KasseRatesViewModel.title, systemImage: "dollarsign.arrow.circlepath")
                         }

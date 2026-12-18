@@ -2,10 +2,14 @@ import Foundation
 
 /// The group's shared expenses (ADR 0033), beside the budget, in the web's orders.
 public struct Kasse: Hashable, Sendable {
+    static let defaultGroupName = "Kasse"
+
+    /// The settings row's name; nil while there is none, as before anybody named the group.
+    var storedGroupName: String?
     /// Archived ones too, by name.
-    public private(set) var participants: [KasseParticipant]
+    public internal(set) var participants: [KasseParticipant]
     /// Archived ones too, not the deleted ones, in their order.
-    public private(set) var categories: [KasseCategory]
+    public internal(set) var categories: [KasseCategory]
     /// Live ones, newest first.
     public internal(set) var expenses: [KasseExpense]
     /// Newest first.
@@ -16,17 +20,28 @@ public struct Kasse: Hashable, Sendable {
     public internal(set) var manualRates: [KasseManualRate]
 
     public init(
-        participants: [KasseParticipant] = [], categories: [KasseCategory] = [], expenses: [KasseExpense] = [],
-        activities: [KasseActivity] = [], deletedExpenseIds: Set<String> = [], manualRates: [KasseManualRate] = []
+        groupName: String? = nil, participants: [KasseParticipant] = [], categories: [KasseCategory] = [],
+        expenses: [KasseExpense] = [], activities: [KasseActivity] = [], deletedExpenseIds: Set<String> = [],
+        manualRates: [KasseManualRate] = []
     ) {
-        self.participants = participants.sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) }
-        self.categories = categories.sorted {
-            ($0.position, $0.name.lowercased(), $0.id) < ($1.position, $1.name.lowercased(), $1.id)
-        }
+        storedGroupName = groupName
+        self.participants = participants.sorted(by: Self.byName)
+        self.categories = categories.sorted(by: Self.inOrder)
         self.expenses = expenses.sorted(by: Self.newestFirst)
         self.activities = activities.sorted { $0.id > $1.id }
         self.deletedExpenseIds = deletedExpenseIds
         self.manualRates = manualRates.sorted(by: Self.byCurrencyNewestFirst)
+    }
+
+    /// The group's name, "Kasse" until somebody names it.
+    public var groupName: String { storedGroupName ?? Self.defaultGroupName }
+
+    static func byName(_ lhs: KasseParticipant, _ rhs: KasseParticipant) -> Bool {
+        (lhs.name.lowercased(), lhs.id) < (rhs.name.lowercased(), rhs.id)
+    }
+
+    static func inOrder(_ lhs: KasseCategory, _ rhs: KasseCategory) -> Bool {
+        (lhs.position, lhs.name.lowercased(), lhs.id) < (rhs.position, rhs.name.lowercased(), rhs.id)
     }
 
     static func byCurrencyNewestFirst(_ lhs: KasseManualRate, _ rhs: KasseManualRate) -> Bool {
@@ -42,6 +57,7 @@ public struct Kasse: Hashable, Sendable {
         let shares = Dictionary(grouping: live("kasse_expense_shares").values, by: { $0.text("expense_id") ?? "" })
         let rules = Set(live("kasse_recurring_expenses").keys)
         self.init(
+            groupName: rows["kasse_settings"]?[EntityID.kasseSettings]?.text("group_name"),
             participants: (rows["kasse_participants"] ?? [:]).map { KasseParticipant(id: $0.key, row: $0.value) },
             categories: live("kasse_categories").map { KasseCategory(id: $0.key, row: $0.value) },
             expenses: live("kasse_expenses").compactMap { id, row in
@@ -70,37 +86,41 @@ public struct Kasse: Hashable, Sendable {
 public struct KasseParticipant: Hashable, Identifiable, Sendable {
     public var id: String
     public var name: String
-    public var isArchived: Bool
+    public var archivedAt: Date?
 
-    public init(id: String, name: String, isArchived: Bool = false) {
+    public init(id: String, name: String, archivedAt: Date? = nil) {
         self.id = id
         self.name = name
-        self.isArchived = isArchived
+        self.archivedAt = archivedAt
     }
 
     init(id: String, row: SyncRow) {
-        self.init(id: id, name: row.text("name") ?? "", isArchived: row.text("archived_at") != nil)
+        self.init(id: id, name: row.text("name") ?? "", archivedAt: row.archivedAt)
     }
+
+    public var isArchived: Bool { archivedAt != nil }
 }
 
 public struct KasseCategory: Hashable, Identifiable, Sendable {
     public var id: String
     public var name: String
     public var position: Int
-    public var isArchived: Bool
+    public var archivedAt: Date?
 
-    public init(id: String, name: String, position: Int = 0, isArchived: Bool = false) {
+    public init(id: String, name: String, position: Int = 0, archivedAt: Date? = nil) {
         self.id = id
         self.name = name
         self.position = position
-        self.isArchived = isArchived
+        self.archivedAt = archivedAt
     }
 
     init(id: String, row: SyncRow) {
         self.init(
             id: id, name: row.text("name") ?? "", position: row.integer("position") ?? 0,
-            isArchived: row.text("archived_at") != nil)
+            archivedAt: row.archivedAt)
     }
+
+    public var isArchived: Bool { archivedAt != nil }
 }
 
 /// What one participant bears of an expense, in euros, and their weight in its split.
@@ -224,6 +244,13 @@ public struct KasseActivity: Hashable, Identifiable, Sendable {
         self.init(
             id: id, actorId: row.text("actor_id"), action: row.text("action") ?? "", expenseId: row.text("expense_id"),
             details: row.text("details") ?? "{}", insertedAt: row.moment("inserted_at") ?? .distantPast)
+    }
+}
+
+extension Dictionary where Key == String, Value == SyncValue {
+    /// A moment that does not read still archives.
+    fileprivate var archivedAt: Date? {
+        text("archived_at").map { SyncFormat.moment($0) ?? .distantPast }
     }
 }
 

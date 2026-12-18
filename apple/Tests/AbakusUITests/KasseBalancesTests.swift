@@ -28,7 +28,8 @@ import Testing
     private static let kasse = Kasse(
         participants: [
             KasseParticipant(id: anna, name: "Anna"), KasseParticipant(id: ben, name: "Ben"),
-            KasseParticipant(id: cleo, name: "Cleo"), KasseParticipant(id: dora, name: "Dora", isArchived: true),
+            KasseParticipant(id: cleo, name: "Cleo"),
+            KasseParticipant(id: dora, name: "Dora", archivedAt: .distantPast),
         ],
         expenses: [
             KasseExpense(

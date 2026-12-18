@@ -4,12 +4,12 @@ import SwiftUI
 
 public struct SettingsView: View {
     let model: SyncSettingsModel?
-    /// The Kasse's rates, on a device that holds the Kasse.
-    let rates: KasseRatesViewModel?
+    /// The Kasse's pages, on a device that holds the Kasse.
+    let kasse: KasseSettingsModels?
 
-    public init(model: SyncSettingsModel?, rates: KasseRatesViewModel? = nil) {
+    public init(model: SyncSettingsModel?, kasse: KasseSettingsModels? = nil) {
         self.model = model
-        self.rates = rates
+        self.kasse = kasse
     }
 
     public var body: some View {
@@ -21,9 +21,18 @@ public struct SettingsView: View {
                     Text("Dieses Budget lässt sich nicht synchronisieren.").padding()
                 }
             }
-            if let rates {
+            if let kasse {
+                Tab(KasseGroupViewModel.title, systemImage: KasseGroupViewModel.symbol) {
+                    KasseGroupView(model: kasse.group)
+                }
+                Tab(KasseParticipantsViewModel.title, systemImage: KasseParticipantsViewModel.symbol) {
+                    KasseParticipantsView(model: kasse.participants).frame(height: 480)
+                }
+                Tab(KasseCategoriesViewModel.title, systemImage: KasseCategoriesViewModel.symbol) {
+                    KasseCategoriesView(model: kasse.categories).frame(height: 560)
+                }
                 Tab(KasseRatesViewModel.title, systemImage: "dollarsign.arrow.circlepath") {
-                    KasseRatesView(model: rates).frame(height: 560)
+                    KasseRatesView(model: kasse.rates).frame(height: 560)
                 }
             }
         }

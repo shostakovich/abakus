@@ -15,6 +15,16 @@ public enum KasseCommand: Hashable, Sendable {
     /// A manual rate from a day on, replacing one of that day; nil for a rate that did not read.
     case putManualRate(currency: String, date: DateWithoutTime, rate: Double?)
     case deleteManualRate(currency: String, date: DateWithoutTime)
+    case renameGroup(String)
+    case renameParticipant(id: String, name: String)
+    case archiveParticipant(id: String)
+    case reactivateParticipant(id: String)
+    /// A new category, by the id the caller gives it.
+    case addCategory(id: String, name: String)
+    case renameCategory(id: String, name: String)
+    case moveCategory(id: String, KasseCategoryMove)
+    case archiveCategory(id: String)
+    case reactivateCategory(id: String)
 }
 
 @MainActor
@@ -118,6 +128,9 @@ public final class BudgetStore: BudgetStoring {
             try updated.putManualRate(currency: currency, date: date, rate: rate, stamp: stamp)
         case .deleteManualRate(let currency, let date):
             try updated.deleteManualRate(currency: currency, date: date, stamp: stamp)
+        case .renameGroup, .renameParticipant, .archiveParticipant, .reactivateParticipant, .addCategory,
+            .renameCategory, .moveCategory, .archiveCategory, .reactivateCategory:
+            try updated.changeSettings(command, stamp: stamp)
         }
         guard updated != kasse else { return }
         kasse = updated

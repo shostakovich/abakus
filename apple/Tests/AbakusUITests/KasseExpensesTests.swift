@@ -24,12 +24,13 @@ import Testing
     private static let kasse = Kasse(
         participants: [
             KasseParticipant(id: anna, name: "Anna"), KasseParticipant(id: ben, name: "Ben"),
-            KasseParticipant(id: cleo, name: "Cleo"), KasseParticipant(id: dora, name: "Dora", isArchived: true),
+            KasseParticipant(id: cleo, name: "Cleo"),
+            KasseParticipant(id: dora, name: "Dora", archivedAt: .distantPast),
         ],
         categories: [
             KasseCategory(id: "travel", name: "Reise", position: 1),
             KasseCategory(id: "food", name: "Lebensmittel", position: 0),
-            KasseCategory(id: "old", name: "Kino", position: 2, isArchived: true),
+            KasseCategory(id: "old", name: "Kino", position: 2, archivedAt: .distantPast),
         ],
         expenses: [
             KasseExpense(
@@ -102,7 +103,7 @@ import Testing
 
     @Test func everybodyIsAlleFromFourActivePeople() {
         var four = Self.kasse.participants
-        four[3].isArchived = false
+        four[3].archivedAt = nil
         let everybody = Kasse(participants: four, expenses: Self.kasse.expenses)
         #expect(model(everybody).sections.first?.rows.first?.who == "Bezahlt von Cleo für alle")
         #expect(model().sections.first?.rows.first?.who == "Bezahlt von Cleo für Anna, Ben, Cleo, Dora")

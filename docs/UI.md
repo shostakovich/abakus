@@ -217,6 +217,15 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
 - Einstellungen: the labelled field "Server" with the short explanation as its footer, a full-width "Anmelden" in
   the accent whose fill fades to 40 % under a white label in both themes (never grey) while the field is empty, then the sync status with
   "Abmelden", then "Empfänger" as a row that pushes the payees, and "Info" last with the app's version
+- The Kasse's Einstellungen, a section "Kasse" between the sync status and "Budget" on a device that holds the
+  Kasse, rows that push the web's pages in its order: Gruppe (house), the field "Name der Gruppe" and "Speichern";
+  Teilnehmer (person.2), each person with "das bist du" for the reader and "3 Ausgaben · Saldo −12,00 €" (red below
+  zero), "Umbenennen" and "Archivieren" as swipes and the context menu, then "Archiviert" with "Zurückholen", and
+  the footer that adding a person stays on the web; Kategorien (tag), each with its symbol and number of expenses,
+  "Nach oben" and "Nach unten" as swipes from the leading edge, "Umbenennen" and "Archivieren" from the trailing one,
+  all in the context menu, then "Kategorie hinzufügen" and "Archiviert"; Wechselkurse. A new name is typed into an
+  alert; the web's sentence ("„Ben“ archiviert.", "„Ben“ gibt es schon.") stands under the list, red when refused.
+  Only a participant changes them
 - Empfänger: the listed payees by initial under compact headers (the initial small and secondary, tight above its
   first name) with a section index ("#" last for names without a
   letter), a search field always in view under the title, a filter for Aufgeführte, Ausgeblendete or Alle (hidden
@@ -306,6 +315,8 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   reimbursement a line with its amount and "Als erstattet markieren"
 - Aktivität as on the iPhone under "Wer hat wann was angelegt, geändert oder gelöscht."; a double click opens an
   entry's expense while it lives
+- The settings window (⌘,) holds, beside Sync, the Kasse's Gruppe, Teilnehmer, Kategorien and Wechselkurse as tabs,
+  each a grouped form as on the iPhone with the row's actions as borderless symbol buttons at its trailing edge
 
 ## Register
 

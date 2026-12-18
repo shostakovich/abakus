@@ -62,7 +62,7 @@ struct KasseSuggestionsFile: Decodable, Sendable {
         let kasse = Kasse(
             categories: [
                 KasseCategory(id: "food", name: "Lebensmittel"),
-                KasseCategory(id: "old", name: "Alt", isArchived: true),
+                KasseCategory(id: "old", name: "Alt", archivedAt: .distantPast),
             ],
             expenses: [
                 KasseExpense(id: "1", title: "Markt", date: today, amount: 10, categoryId: "food"),

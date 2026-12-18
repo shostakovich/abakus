@@ -53,7 +53,7 @@
                 Tab(value: AppTab.settings) {
                     NavigationStack(path: settingsPath) {
                         SettingsScreen(
-                            model: model.syncSettings, rates: model.areas.contains(.kasse) ? model.kasseRates : nil
+                            model: model.syncSettings, kasse: model.areas.contains(.kasse) ? model.kasseSettings : nil
                         )
                         .modifier(AreaSwitch(navigation: navigation))
                         .navigationDestination(for: PayeeRoute.self) { route in

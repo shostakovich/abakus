@@ -57,6 +57,8 @@ public enum EntityID {
         named("kasse_expense_share", expenseId, participantId)
     }
 
+    public static let kasseSettings = named("kasse_settings")
+
     /// The currency stays as stored, in capitals.
     public static func kasseManualRate(currency: String, date: DateWithoutTime) -> String {
         nameBased("kasse_manual_rate/\(KasseCurrency.normalized(currency))/\(date.description)")

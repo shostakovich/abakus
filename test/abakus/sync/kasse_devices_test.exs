@@ -7,7 +7,7 @@ defmodule Abakus.Sync.KasseDevicesTest do
 
   alias Abakus.{Ids, Ledger, Sync, SyncDevice}
   alias Abakus.Kasse.Activities.Activity
-  alias Abakus.Kasse.{BudgetLink, Categories, Expenses, Participants, Rates, Recurring}
+  alias Abakus.Kasse.{BudgetLink, Categories, Expenses, Participants, Rates, Recurring, Settings}
   alias Abakus.Kasse.Categories.Category
   alias Abakus.Kasse.Expenses.{Expense, ExpenseShare}
   alias Abakus.Kasse.Participants.Participant
@@ -649,6 +649,46 @@ defmodule Abakus.Sync.KasseDevicesTest do
             do: SyncDevice.assert_converged(device, ExpenseShare, share.id)
       end
     end
+  end
+
+  test "a device's group name, person and new category count on the server", %{h: h} do
+    sport = Ids.generate()
+    archived = "2026-11-10T09:01:00.000000Z"
+
+    mac =
+      h.anna
+      |> device("mac")
+      |> SyncDevice.write(
+        [
+          {"kasse_settings", Ids.kasse_settings(), %{group_name: "WG Zipfel"}},
+          {"kasse_participants", h.ben, %{name: "Benjamin"}},
+          {"kasse_participants", h.cleo, %{archived_at: archived}},
+          {"kasse_categories", sport,
+           %{name: "Sport", position: 15, archived_at: nil, deleted_at: nil}},
+          {"kasse_categories", h.restaurant, %{position: 25}},
+          {"kasse_activities", Ids.generate(),
+           %{
+             actor_id: h.anna,
+             action: "settings_updated",
+             expense_id: nil,
+             details: JSON.encode!(%{text: "Kategorie „Sport“ hinzugefügt"}),
+             inserted_at: archived
+           }}
+        ],
+        at(1)
+      )
+      |> SyncDevice.sync()
+
+    assert Settings.group_name(Scope.system()) == "WG Zipfel"
+    assert Repo.get!(Participant, h.ben).name == "Benjamin"
+    assert Repo.get!(Participant, h.cleo).archived_at == ~U[2026-11-10 09:01:00.000000Z]
+
+    assert ["Lebensmittel", "Sport", "Restaurant" | _] =
+             Enum.map(Categories.list_categories(Scope.system()), & &1.name)
+
+    assert last_activity() == "Kategorie „Sport“ hinzugefügt"
+    SyncDevice.assert_converged(mac, Category, sport)
+    SyncDevice.assert_converged(mac, Participant, h.cleo)
   end
 
   test "a device's manual rate and foreign expense count on the server as on the device", %{h: h} do

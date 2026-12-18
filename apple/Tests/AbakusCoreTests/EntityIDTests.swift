@@ -20,6 +20,7 @@ import Testing
         #expect(EntityID.transferCounterpart(of: id) == "9c88c356-e185-5efa-b9f0-818a4644aebf")
         #expect(
             EntityID.kasseManualRate(currency: "usd", date: november) == "5f7a8230-a877-5aaa-be97-3c43ef7a37b5")
+        #expect(EntityID.kasseSettings == "dc4d2efb-fc5e-50ce-bc28-ad7ed9468581")
     }
 
     @Test func monthsAreTheirFirstDayAndIdsLowercase() {
