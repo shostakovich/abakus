@@ -330,18 +330,4 @@ extension Kasse {
             ? lhs.originalCurrency == rhs.originalCurrency && lhs.originalAmount == rhs.originalAmount
             : !lhs.isForeign && lhs.amount == rhs.amount
     }
-
-    mutating func changeRecurring(_ command: KasseCommand, today: DateWithoutTime, stamp: KasseEntryStamp)
-        throws(KasseSettingsError)
-    {
-        switch command {
-        case .makeRecurring(let expenseId, let ruleId, let frequency):
-            try makeRecurring(expenseId: expenseId, ruleId: ruleId, frequency: frequency, stamp: stamp)
-        case .pauseRecurring(let id): try pauseRecurring(id: id, stamp: stamp)
-        case .resumeRecurring(let id): try resumeRecurring(id: id, today: today, stamp: stamp)
-        case .refreshRecurringTemplate(let id): try refreshRecurringTemplate(id: id, stamp: stamp)
-        case .deleteRecurring(let id): try deleteRecurring(id: id, stamp: stamp)
-        default: return
-        }
-    }
 }

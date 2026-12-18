@@ -179,21 +179,6 @@ extension Kasse {
         return folded(lhs) == folded(rhs)
     }
 
-    mutating func changeSettings(_ command: KasseCommand, stamp: KasseEntryStamp) throws(KasseSettingsError) {
-        switch command {
-        case .renameGroup(let name): try renameGroup(name, stamp: stamp)
-        case .renameParticipant(let id, let name): try renameParticipant(id: id, to: name, stamp: stamp)
-        case .archiveParticipant(let id): try archiveParticipant(id: id, stamp: stamp)
-        case .reactivateParticipant(let id): try reactivateParticipant(id: id, stamp: stamp)
-        case .addCategory(let id, let name): try addCategory(id: id, name: name, stamp: stamp)
-        case .renameCategory(let id, let name): try renameCategory(id: id, to: name, stamp: stamp)
-        case .moveCategory(let id, let move): try moveCategory(id: id, move, stamp: stamp)
-        case .archiveCategory(let id): try archiveCategory(id: id, stamp: stamp)
-        case .reactivateCategory(let id): try reactivateCategory(id: id, stamp: stamp)
-        default: return
-        }
-    }
-
     /// `Abakus.Kasse.Activities.log_settings/2`.
     mutating func logSettings(_ stamp: KasseEntryStamp, _ text: String) {
         record(stamp, "settings_updated", expenseId: nil, KasseActivityDetails(text: text))

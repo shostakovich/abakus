@@ -136,11 +136,21 @@ public final class BudgetStore: BudgetStoring {
             try updated.putManualRate(currency: currency, date: date, rate: rate, stamp: stamp)
         case .deleteManualRate(let currency, let date):
             try updated.deleteManualRate(currency: currency, date: date, stamp: stamp)
-        case .renameGroup, .renameParticipant, .archiveParticipant, .reactivateParticipant, .addCategory,
-            .renameCategory, .moveCategory, .archiveCategory, .reactivateCategory:
-            try updated.changeSettings(command, stamp: stamp)
-        case .makeRecurring, .pauseRecurring, .resumeRecurring, .refreshRecurringTemplate, .deleteRecurring:
-            try updated.changeRecurring(command, today: today(), stamp: stamp)
+        case .renameGroup(let name): try updated.renameGroup(name, stamp: stamp)
+        case .renameParticipant(let id, let name): try updated.renameParticipant(id: id, to: name, stamp: stamp)
+        case .archiveParticipant(let id): try updated.archiveParticipant(id: id, stamp: stamp)
+        case .reactivateParticipant(let id): try updated.reactivateParticipant(id: id, stamp: stamp)
+        case .addCategory(let id, let name): try updated.addCategory(id: id, name: name, stamp: stamp)
+        case .renameCategory(let id, let name): try updated.renameCategory(id: id, to: name, stamp: stamp)
+        case .moveCategory(let id, let move): try updated.moveCategory(id: id, move, stamp: stamp)
+        case .archiveCategory(let id): try updated.archiveCategory(id: id, stamp: stamp)
+        case .reactivateCategory(let id): try updated.reactivateCategory(id: id, stamp: stamp)
+        case .makeRecurring(let expenseId, let ruleId, let frequency):
+            try updated.makeRecurring(expenseId: expenseId, ruleId: ruleId, frequency: frequency, stamp: stamp)
+        case .pauseRecurring(let id): try updated.pauseRecurring(id: id, stamp: stamp)
+        case .resumeRecurring(let id): try updated.resumeRecurring(id: id, today: today(), stamp: stamp)
+        case .refreshRecurringTemplate(let id): try updated.refreshRecurringTemplate(id: id, stamp: stamp)
+        case .deleteRecurring(let id): try updated.deleteRecurring(id: id, stamp: stamp)
         }
         guard updated != kasse else { return }
         kasse = updated
