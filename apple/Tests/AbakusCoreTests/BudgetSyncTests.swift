@@ -201,19 +201,53 @@ private var hasKeychain: Bool {
 
     @Test func whatOthersChangeInTheKasseArrivesWithTheNextSync() async throws {
         let (store, sync) = try await signedIn()
-        let row = expense("e2", "Hotel", "2026-11-03", cents: 20000)
+        let ben = "0190abcd-0000-7000-8000-000000000002"
+        let rows: [(table: String, id: String, fields: SyncRow)] = [
+            ("kasse_participants", Self.anna, ["name": .text("Anna")]),
+            ("kasse_participants", ben, ["name": .text("Ben")]),
+            ("kasse_recurring_expenses", "r1", ["frequency": .text("monthly")]),
+            ("kasse_expenses", "e2", expense("e2", "Hotel", "2026-11-03", cents: 20000).fields),
+            ("kasse_expenses", "e2", ["recurring_expense_id": .text("r1")]),
+            (
+                "kasse_expense_shares", "s1",
+                ["expense_id": .text("e2"), "participant_id": .text(Self.anna), "amount_cents": .integer(8000)]
+            ),
+            (
+                "kasse_expense_shares", "s2",
+                ["expense_id": .text("e2"), "participant_id": .text(ben), "amount_cents": .integer(12000)]
+            ),
+            (
+                "kasse_expense_shares", "s3",
+                [
+                    "expense_id": .text("e2"), "participant_id": .text("gone"), "amount_cents": .integer(100),
+                    "deleted_at": .text("2026-11-03T09:00:00.000000Z"),
+                ]
+            ),
+        ]
         server.write(
-            row.fields.map { column, value in
-                SyncMessage(
-                    table: "kasse_expenses", rowId: row.id, column: column, value: value,
-                    clock: "2026-11-03T10:00:00.000Z-0000-web")
+            rows.flatMap { row in
+                row.fields.map { column, value in
+                    SyncMessage(
+                        table: row.table, rowId: row.id, column: column, value: value,
+                        clock: "2026-11-03T10:00:00.000Z-0000-web")
+                }
             })
         var received = false
         store.onReceive = { received = true }
 
         #expect(await sync.syncOnce() == .synced(quiet: false))
 
-        #expect(store.kasse.expenses == [KasseExpense(id: "e2", title: "Hotel", date: date("2026-11-03"), amount: 200)])
+        let hotel = try #require(store.kasse.expenses.first)
+        #expect([hotel.id, hotel.title, hotel.date.description] == ["e2", "Hotel", "2026-11-03"])
+        #expect(hotel.amount == 200)
+        #expect(
+            hotel.shares == [
+                KasseShare(participantId: Self.anna, amount: 80), KasseShare(participantId: ben, amount: 120),
+            ])
+        #expect(hotel.isRecurring)
+        #expect(store.kasse.participants.map(\.name) == ["Anna", "Ben"])
+        #expect(store.kasse.balance(of: Self.anna) == 120)
+        #expect(store.kasse.balance(of: ben) == -120)
         #expect(received)
     }
 

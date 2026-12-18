@@ -133,6 +133,23 @@ public struct BudgetFormatter: Hashable, Sendable {
         return (value < 0 ? Self.minus : "+") + magnitude
     }
 
+    /// "+12,50 €" or "−12,50 €"; zero goes without a sign.
+    public func signedCurrency(_ value: Decimal) -> String {
+        let text = currency(value)
+        return Amount.round(value, digits: currencyLocale.decimalDigits) > 0 ? "+" + text : text
+    }
+
+    /// Minor units of a currency with its code and its decimal places: "1.200,00 THB", "4.850 JPY".
+    public func money(minorUnits: Int, currency code: String) -> String {
+        let decimals = KasseCurrency.decimals(code)
+        var locale = currencyLocale
+        locale.decimalDigits = decimals
+        locale.currencySymbol = KasseCurrency.normalized(code)
+        locale.symbolOnLeft = false
+        let value = Decimal(minorUnits) / pow(10, decimals)
+        return BudgetFormatter(currencyLocale: locale).format(value, symbol: true, thousands: true)
+    }
+
     public func dateShort(_ date: DateWithoutTime) -> String {
         dateString(date, year: String(format: "%02d", date.year % 100))
     }

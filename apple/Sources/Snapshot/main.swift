@@ -200,8 +200,8 @@ func render(_ options: SnapshotOptions) throws {
     } else if options.ui == .kasseExpenses {
         budget = SampleBudget.make(today: .today())
         store = BudgetStore(
-            budget: budget, kasse: SampleBudget.kasse,
-            identity: SyncIdentity(participantId: "0190abcd-0000-7000-8000-000000000001", ownsBudget: true))
+            budget: budget, kasse: SampleBudget.kasse(today: .today()),
+            identity: SyncIdentity(participantId: SampleBudget.participantId, ownsBudget: true))
     } else {
         budget = SampleBudget.make(today: .today())
         store = BudgetStore(budget: budget)

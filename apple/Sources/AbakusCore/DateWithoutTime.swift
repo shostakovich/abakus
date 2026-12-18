@@ -90,6 +90,11 @@ public struct DateWithoutTime: Hashable, Comparable, Sendable, Codable, CustomSt
 
     public var dayNumber: Int { Self.daysFromCivil(year, month, day) }
 
+    /// Day 0, 1 January 1970, was a Thursday.
+    public var mondayOfWeek: DateWithoutTime {
+        addingDays(-(((dayNumber + 3) % 7 + 7) % 7))
+    }
+
     public func addingDays(_ days: Int) -> DateWithoutTime {
         let (year, month, day) = Self.civilFromDays(dayNumber + days)
         return DateWithoutTime(year: year, month: month, day: day)

@@ -167,8 +167,15 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   "Bereich wechseln", as the web's top bar does on phones: Finanzen and Kasse with the system's check mark before the
   shown one. An area comes back on the tab it was left on, and the app opens in the area last shown; ⌘B and ⌘T
   switch to Finanzen
-- Ausgaben: the group's expenses newest first, a row as two lines like a phone card: the title and the amount, then
-  the full date ("02.11.2026") in the secondary colour; "Noch keine Ausgaben." while there are none
+- Ausgaben as on the web: "Dein Saldo" on top (the reader's Kasse balance, green or red, with the web's sentence),
+  the search field always in view under the title ("Nach einer Ausgabe suchen …", title and note), and "Filter" in
+  the bar, a menu with Kategorie and Person (archived ones only while chosen) and "Filter zurücksetzen"; its symbol
+  fills while one is chosen. The expenses stand newest first under the web's period headings (Bevorstehend, Diese
+  Woche, Früher in diesem Monat, Letzter Monat, …), a row as a phone card: the category's symbol, the title with
+  ↻ for a recurring one and the amount; who paid for whom ("Bezahlt von Anna für Anna, Ben", "alle" for all of
+  four or more, a reimbursement "Ben an Anna") with a foreign expense's original amount ("1.200,00 THB"); the full
+  date and "Dein Saldo: +15,00 €", red below zero, or "Du bist nicht beteiligt". "Noch keine Ausgaben." while
+  there are none, "Keine Ausgaben gefunden." with "Filter zurücksetzen" while a search or filter finds none
 - Tab roots have inline titles, as the budget's month menu needs one
 - Labels end without the Mac's dialog ellipsis ("Konto bearbeiten", "Einstellungen", "Neue Kategorie"), in menus,
   buttons and the iPad's keyboard menu bar; an ellipsis that means "in progress" stays
@@ -262,8 +269,10 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
 - With two areas a segmented switch, Finanzen | Kasse, tops the sidebar above its entries, as on the web; with one
   there is none. The Kasse's sidebar holds Ausgaben (receipt), without "Konto hinzufügen" in the footer. Finanzen
   comes back on the entry it was left on, and the window opens on the area last shown
-- Ausgaben: one line per expense, the full date in the secondary colour, the title, the amount at the trailing
-  edge, newest first; "Noch keine Ausgaben." while there are none
+- Ausgaben as on the web and the iPhone: "Dein Saldo" above a row with the search field, the pickers Kategorie and
+  Person, and "Filter zurücksetzen" while one is set; then the expenses under the period headings, a row with the
+  category's symbol, the title (↻ for a recurring one), who paid for whom and "Dein Saldo" below it, and the
+  amount, a foreign expense's original amount and the date at the trailing edge
 
 ## Register
 

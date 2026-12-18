@@ -2,36 +2,187 @@ import AbakusCore
 import Foundation
 import Observation
 
+/// How an amount reads: the reader gets money, owes it, or is even.
+public enum KasseTone: Hashable, Sendable {
+    case positive, negative, zero
+
+    init(_ amount: Decimal) {
+        let cents = Amount.round(amount)
+        self = cents > 0 ? .positive : cents < 0 ? .negative : .zero
+    }
+}
+
+/// "Dein Saldo": the reader's Kasse balance with the web's sentence.
+public struct KasseBalanceSummary: Hashable, Sendable {
+    public var amountText: String
+    public var tone: KasseTone
+
+    public var text: String {
+        switch tone {
+        case .positive: "Du bekommst noch Geld."
+        case .negative: "Du schuldest noch Geld."
+        case .zero: "Alles ausgeglichen."
+        }
+    }
+}
+
 public struct KasseExpenseRow: Identifiable, Hashable, Sendable {
     public var id: String
     public var title: String
+    public var symbol: String
+    public var isRecurring: Bool
+    /// Who paid for whom: "Bezahlt von Anna für Anna, Ben", a reimbursement "Ben an Anna".
+    public var who: String
     public var dateText: String
     public var amountText: String
+    /// The original amount of a foreign expense, "1.200,00 THB".
+    public var foreignAmountText: String?
+    /// What the expense changes in the reader's balance, "+15,00 €"; nil while the reader is not involved.
+    public var balanceAmountText: String?
+    public var balanceTone: KasseTone?
+
+    /// "Dein Saldo: +15,00 €", or "Du bist nicht beteiligt".
+    public var balanceText: String {
+        balanceAmountText.map { "\(KasseExpensesViewModel.balanceTitle): \($0)" } ?? KasseExpensesViewModel.notInvolved
+    }
 
     /// What VoiceOver reads for the row.
-    public var accessibilityLabel: String { "\(title), \(dateText), \(amountText)" }
+    public var accessibilityLabel: String {
+        ([title] + (isRecurring ? [KasseExpensesViewModel.recurring] : []) + [who, dateText, amountText]
+            + [foreignAmountText, balanceText].compactMap { $0 })
+            .joined(separator: ", ")
+    }
 }
 
-/// The Kasse's Ausgaben: the group's expenses, newest first.
+public struct KasseExpenseSection: Identifiable, Hashable, Sendable {
+    public var id: KasseHeading
+    public var rows: [KasseExpenseRow]
+
+    public var title: String { id.title }
+}
+
+public struct KasseChoice: Identifiable, Hashable, Sendable {
+    public var id: String
+    public var name: String
+}
+
+/// The Kasse's Ausgaben as on the web: the reader's balance, the search with its filters, and the group's expenses
+/// newest first under period headings.
 @MainActor
 @Observable
 public final class KasseExpensesViewModel {
     nonisolated public static let title = "Ausgaben"
     nonisolated public static let emptyTitle = "Noch keine Ausgaben."
+    nonisolated public static let noMatchTitle = "Keine Ausgaben gefunden."
+    nonisolated public static let balanceTitle = "Dein Saldo"
+    nonisolated public static let searchPrompt = "Nach einer Ausgabe suchen …"
+    nonisolated public static let categoryLabel = "Kategorie"
+    nonisolated public static let personLabel = "Person"
+    nonisolated public static let allCategories = "Alle Kategorien"
+    nonisolated public static let allPeople = "Alle Personen"
+    nonisolated public static let resetFilterTitle = "Filter zurücksetzen"
+    nonisolated public static let recurring = "Wiederkehrend"
+    nonisolated public static let notInvolved = "Du bist nicht beteiligt"
+    /// From this many active people a split among all of them reads "alle".
+    private static let everybodyFrom = 4
 
     @ObservationIgnored private let store: BudgetStore
+    public var search = ""
+    public var categoryId: String?
+    public var personId: String?
 
     public init(store: BudgetStore) {
         self.store = store
     }
 
-    /// The Kasse keeps euros, whatever the budget's currency; without period headings yet, a row names its year.
-    public var rows: [KasseExpenseRow] {
-        let formatter = BudgetFormatter(metaData: BudgetMetaData())
-        return store.kasse.expenses.map { expense in
-            KasseExpenseRow(
-                id: expense.id, title: expense.title, dateText: formatter.dateLong(expense.date),
-                amountText: formatter.currency(expense.amount))
+    private var kasse: Kasse { store.kasse }
+    private var reader: String? { store.identity?.participantId }
+    /// The Kasse keeps euros, whatever the budget's currency.
+    private var formatter: BudgetFormatter { BudgetFormatter() }
+    /// A category or person gone meanwhile, as merged away, filters nothing.
+    private var filter: KasseFilter {
+        KasseFilter(
+            text: search,
+            categoryId: categoryId.flatMap { id in kasse.categories.contains { $0.id == id } ? id : nil },
+            personId: personId.flatMap { id in kasse.participants.contains { $0.id == id } ? id : nil })
+    }
+
+    public var isFiltering: Bool { !filter.isEmpty }
+
+    public var emptyTitle: String { isFiltering ? Self.noMatchTitle : Self.emptyTitle }
+
+    public func resetFilter() {
+        search = ""
+        categoryId = nil
+        personId = nil
+    }
+
+    public var balance: KasseBalanceSummary? {
+        guard let reader else { return nil }
+        let balance = kasse.balance(of: reader)
+        return KasseBalanceSummary(amountText: formatter.signedCurrency(balance), tone: KasseTone(balance))
+    }
+
+    public var sections: [KasseExpenseSection] {
+        let today = store.today()
+        let filter = filter
+        let names = Dictionary(kasse.participants.map { ($0.id, $0.name) }) { first, _ in first }
+        let active = Set(kasse.participants.filter { !$0.isArchived }.map(\.id))
+        var sections: [KasseExpenseSection] = []
+        for expense in kasse.expenses where filter.matches(expense) {
+            let heading = KasseHeading(expenseOn: expense.date, today: today)
+            let row = row(of: expense, names: names, active: active)
+            if sections.last?.id == heading {
+                sections[sections.count - 1].rows.append(row)
+            } else {
+                sections.append(KasseExpenseSection(id: heading, rows: [row]))
+            }
         }
+        return sections
+    }
+
+    /// Archived ones only while chosen, as on the web.
+    public var categoryChoices: [KasseChoice] {
+        kasse.categories.filter { !$0.isArchived || $0.id == categoryId }.map { KasseChoice(id: $0.id, name: $0.name) }
+    }
+
+    public var personChoices: [KasseChoice] {
+        kasse.participants.filter { !$0.isArchived || $0.id == personId }.map { KasseChoice(id: $0.id, name: $0.name) }
+    }
+
+    public var categoryTitle: String {
+        categoryChoices.first { $0.id == categoryId }?.name ?? Self.allCategories
+    }
+
+    public var personTitle: String {
+        personChoices.first { $0.id == personId }?.name ?? Self.allPeople
+    }
+
+    private func row(of expense: KasseExpense, names: [String: String], active: Set<String>) -> KasseExpenseRow {
+        let isInvolved = reader.map(expense.involves) ?? false
+        let change = reader.map(expense.change) ?? 0
+        return KasseExpenseRow(
+            id: expense.id, title: expense.title,
+            symbol: expense.isReimbursement
+                ? KasseSymbol.reimbursement
+                : KasseSymbol.of(category: kasse.categories.first { $0.id == expense.categoryId }?.name),
+            isRecurring: expense.isRecurring, who: who(expense, names: names, active: active),
+            dateText: formatter.dateLong(expense.date), amountText: formatter.currency(expense.amount),
+            foreignAmountText: expense.isForeign
+                ? formatter.money(minorUnits: expense.originalAmount, currency: expense.originalCurrency) : nil,
+            balanceAmountText: isInvolved ? formatter.signedCurrency(change) : nil,
+            balanceTone: isInvolved ? KasseTone(change) : nil)
+    }
+
+    private func who(_ expense: KasseExpense, names: [String: String], active: Set<String>) -> String {
+        let payer = expense.paidById.flatMap { names[$0] } ?? ""
+        let ids = expense.shares.map(\.participantId)
+        if expense.isReimbursement {
+            return "\(payer) an \(ids.first.flatMap { names[$0] } ?? "")"
+        }
+        let whom =
+            active.count >= Self.everybodyFrom && Set(ids) == active
+            ? "alle" : ids.map { names[$0] ?? "" }.joined(separator: ", ")
+        return "Bezahlt von \(payer) für \(whom)"
     }
 }

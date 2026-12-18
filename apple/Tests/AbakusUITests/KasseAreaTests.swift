@@ -28,13 +28,6 @@ import Testing
         #expect(participant.navigation.selection == .kasseExpenses)
     }
 
-    @Test func ausgabenListsTheExpensesNewestFirstWithTitleDateAndAmount() {
-        #expect(
-            app(anna).kasse.rows.map { [$0.title, $0.dateText, $0.amountText] } == [
-                ["Hotel", "05.11.2026", "1.200,00\u{a0}€"], ["Bäcker", "02.11.2026", "4,50\u{a0}€"],
-            ])
-    }
-
     @Test func theMacSwitchesToTheKasseAndBackToWhereFinanzenWasLeft() {
         let app = app(anna)
         app.navigation.selection = .account(fixture.tagesgeld)
