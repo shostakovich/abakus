@@ -140,6 +140,26 @@ defmodule AbakusWeb.SyncControllerTest do
     assert Enum.any?(messages, &(&1["row_id"] == transaction.id))
   end
 
+  test "a waiting sync request answers at once when its user no longer owns the budget", c do
+    Application.put_env(:abakus, :sync_wait, 30_000)
+    on_exit(fn -> Application.put_env(:abakus, :sync_wait, 100) end)
+
+    cursor = Sync.cursor(c.scope)
+    waiting = Task.async(fn -> sync(c, cursor) end)
+    await_subscribed(waiting.pid, c.scope)
+
+    Repo.update_all(where(Abakus.Users.User, id: ^c.scope.user.id), set: [budget_owner: false])
+
+    Phoenix.PubSub.broadcast(
+      Abakus.PubSub,
+      "sync:#{c.scope.user.id}:written",
+      {:written, "server"}
+    )
+
+    assert %{"messages" => [], "budget_owner" => false} =
+             json_response(Task.await(waiting, 15_000), 200)
+  end
+
   defp await_subscribed(pid, scope, tries \\ 100) do
     subscribed? =
       pid in Enum.map(

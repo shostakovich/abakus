@@ -194,8 +194,11 @@ defmodule Abakus.Devices do
      )}
   end
 
-  @doc "The scope again, after messages that may have archived its user's participant or brought them back."
-  def reload_scope(%Scope{user: user}), do: scope_of(user)
+  @doc """
+  The scope again, its user read anew, after messages that may have archived its user's participant or brought them
+  back.
+  """
+  def reload_scope(%Scope{user: %User{id: id}}), do: scope_of(Repo.get!(User, id))
 
   defp scope_of(user), do: Scope.for_user(user, Participants.for_user(user))
 
