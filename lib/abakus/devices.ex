@@ -117,7 +117,7 @@ defmodule Abakus.Devices do
 
   defp user_may_sign_in?(user_id) do
     user = Repo.get!(User, user_id)
-    may_sign_in?(Scope.for_user(user, Participants.for_user(user)))
+    may_sign_in?(scope_of(user))
   end
 
   @doc """
@@ -190,12 +190,14 @@ defmodule Abakus.Devices do
          expires_in: UserToken.app_access_validity_in_seconds(),
          device_id: device.id
        },
-       identity(Scope.for_user(user, Participants.for_user(user)))
+       identity(scope_of(user))
      )}
   end
 
   @doc "The scope again, after messages that may have archived its user's participant or brought them back."
-  def reload_scope(%Scope{user: user}), do: Scope.for_user(user, Participants.for_user(user))
+  def reload_scope(%Scope{user: user}), do: scope_of(user)
+
+  defp scope_of(user), do: Scope.for_user(user, Participants.for_user(user))
 
   @doc """
   Who a device of the scope's user is, as the token and sync answers name it: `participant_id`, the user's active
@@ -244,7 +246,7 @@ defmodule Abakus.Devices do
                where: not is_nil(d.signed_in_at),
                select: {u, d}
            ) do
-      {:ok, Scope.for_user(user, Participants.for_user(user)), device}
+      {:ok, scope_of(user), device}
     else
       _invalid -> :error
     end
