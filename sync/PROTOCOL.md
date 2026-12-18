@@ -146,7 +146,8 @@ message changes its field only when its clock is newer; an older one is still st
 for the same table, row and column as one stored already is ignored, so a push can be repeated. A row that does not
 exist yet is created from its messages, its other columns taking their defaults; on the server it belongs to the
 device's user, and a message for another user's row, or with an id of another user's row as its value, is dropped.
-The server does not take a device's messages for the group's tables yet: it ignores them.
+A row of the group's tables belongs to the group; the server takes a device's messages for them only from the
+devices of active participants and drops them from any other (see [The Kasse](#the-kasse)).
 
 ## Led transactions
 
@@ -216,13 +217,36 @@ of them is synced. An activity entry's `inserted_at` is its moment.
   `amount_cents`; they are stored and synced, never derived by a reader.
 - **Deleting is a tombstone** here too: a deleted expense, recurring expense or manual rate keeps its row with
   `deleted_at`. An expense whose recurring expense is deleted no longer counts as recurring. Participants and
-  categories are archived; a category's `deleted_at` is kept for merging two of one name, which no writer does
-  yet.
+  categories are archived; only the server deletes a category, when it merges two of one name (below).
 - **Manual rates.** A rate's id is named after its currency and first day, so a rate saved twice for one day is one
   row. A manual rate applies from its day on and wins over the ECB rates.
-- **Activity entries** are created with the change they describe and never changed.
-- **What only the server writes:** new participants, the expenses of due recurring expenses, and a transaction's
-  `kasse_expense_id`.
+- **Activity entries** are created with the change they describe and never changed. A device's entry names that
+  device's participant as its `actor_id`. An entry tells what its writer did: of two concurrent money changes the
+  log keeps the one that lost too, without a line for its being overridden.
+- **What only the server writes:** new participants, the expenses of due recurring expenses, a category's
+  `deleted_at`, the budget link's transactions and a transaction's `kasse_expense_id`. A device sets an expense's
+  `recurring_expense_id` only to set up a recurring expense from it: to a rule whose `start_date` is the expense's
+  date.
+
+The server applies a device's messages for the group's tables field by field like the budget's. It drops a
+message for a participant it does not have, and it refuses, storing it like an older one and writing the field's
+current value again, a message for an activity entry it has already, for a category's `deleted_at`, for a
+participant's `name` that another participant has (regardless of ASCII case) or that two get in one push, and for an
+expense's `recurring_expense_id` other than above, or one that with its `date` would give a rule two expenses on one
+date. After applying the messages it writes like any writer:
+
+- the device's participant as the `actor_id` of the new activity entries that name another or none;
+- a deleted share for every live share of an expense the messages changed whose `amount_cents` is older than the
+  expense's: an older money block (ADR 0034) added it, and the winning one did not know it;
+- an activity entry for a refused name;
+- the merge of live categories of one name (regardless of ASCII case) into the oldest, the one with the smallest id:
+  the others' expenses and the templates of recurring expenses point at it, the budget link's category mapping
+  moves to it unless it has one, the others get `deleted_at`, and an activity entry tells it. An expense or template
+  that later points at a merged category points at the live one of its name instead;
+- the budget link's transactions of the expenses the messages changed, with the budget owner's scope, reconciled ones
+  too;
+
+and, once committed, it catches up the recurring expenses that are due when the messages changed one.
 
 The budget account a reimbursement is booked against in the budget owner's budget is a row of the budget owner, not
 of the group: `kasse_reimbursement_accounts`, with the id named after its expense above, and `expense_id`,

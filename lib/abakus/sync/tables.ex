@@ -138,14 +138,67 @@ defmodule Abakus.Sync.Tables do
   defp object(list) when is_list(list), do: Enum.map(list, &object/1)
   defp object(value), do: encode(value)
 
-  @doc "A field's value from JSON, as the column's type takes it; `:error` when it does not fit."
+  @doc """
+  A field's value from JSON, as the column's type takes it, an activity entry's details and an embedded value from
+  the text of a JSON object; `:error` when it does not fit.
+  """
   def decode(schema, column, value) do
     case schema.__schema__(:type, column) do
       _type when is_nil(value) -> {:ok, nil}
       Ecto.UUID -> Ids.cast(value)
       :integer when not is_integer(value) -> :error
       :boolean when not is_boolean(value) -> :error
+      Details -> with {:ok, object} <- object_text(value), do: Details.load(object)
+      {:parameterized, {Ecto.Embedded, embedded}} -> embedded_text(embedded, value)
       type -> cast(type, value)
+    end
+  end
+
+  defp object_text(text) when is_binary(text) do
+    case JSON.decode(text) do
+      {:ok, %{} = object} -> {:ok, object}
+      _other -> :error
+    end
+  end
+
+  defp object_text(_value), do: :error
+
+  defp embedded_text(embedded, text),
+    do: with({:ok, object} <- object_text(text), do: embedded(embedded, object))
+
+  defp embedded(%Ecto.Embedded{cardinality: :one, related: related}, %{} = object),
+    do: embedded_struct(related, object)
+
+  defp embedded(%Ecto.Embedded{cardinality: :many, related: related}, list) when is_list(list) do
+    Enum.reduce_while(Enum.reverse(list), {:ok, []}, fn object, {:ok, structs} ->
+      case embedded_struct(related, object) do
+        {:ok, struct} -> {:cont, {:ok, [struct | structs]}}
+        :error -> {:halt, :error}
+      end
+    end)
+  end
+
+  defp embedded(_embedded, _value), do: :error
+
+  defp embedded_struct(schema, %{} = object) do
+    Enum.reduce_while(schema.__schema__(:fields), {:ok, struct(schema)}, fn field, {:ok, acc} ->
+      case embedded_field(schema, field, Map.fetch(object, Atom.to_string(field))) do
+        {:ok, value} -> {:cont, {:ok, Map.put(acc, field, value)}}
+        :keep -> {:cont, {:ok, acc}}
+        :error -> {:halt, :error}
+      end
+    end)
+  end
+
+  defp embedded_struct(_schema, _value), do: :error
+
+  defp embedded_field(_schema, _field, :error), do: :keep
+  defp embedded_field(_schema, _field, {:ok, nil}), do: {:ok, nil}
+
+  defp embedded_field(schema, field, {:ok, value}) do
+    case schema.__schema__(:type, field) do
+      {:parameterized, {Ecto.Embedded, embedded}} -> embedded(embedded, value)
+      _type -> decode(schema, field, value)
     end
   end
 

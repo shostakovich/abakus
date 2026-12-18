@@ -71,7 +71,16 @@ defmodule Abakus.MCP.SqlSandboxTest do
     assert error(path, "SELECT * FROM src.kasse_expenses") =~ "no such table"
   end
 
-  test "sees no deleted share or manual rate", %{path: path} do
+  test "sees no deleted category, share or manual rate", %{path: path} do
+    categories = rows(path, "SELECT count(*) FROM kasse_categories")
+
+    Repo.query!(
+      "UPDATE kasse_categories SET deleted_at = '2026-09-02T00:00:00Z' " <>
+        "WHERE id = (SELECT min(id) FROM kasse_categories)"
+    )
+
+    assert rows(path, "SELECT count(*) FROM kasse_categories") == [[hd(hd(categories)) - 1]]
+
     Repo.query!("""
     INSERT INTO kasse_manual_rates (id, currency, date, rate, deleted_at, inserted_at, updated_at)
     VALUES ('m1', 'USD', '2026-09-01', '1.1', NULL, '', ''), ('m2', 'THB', '2026-09-01', '38', '2026-09-02', '', '')

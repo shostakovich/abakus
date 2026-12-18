@@ -34,7 +34,8 @@ defmodule Abakus.Kasse.Expenses do
     PubSub.subscribe(Abakus.PubSub, @topic)
   end
 
-  defp broadcast(ids), do: PubSub.broadcast(Abakus.PubSub, @topic, {:expenses_changed, ids})
+  @doc "Tells the subscribers that the expenses `ids` changed, or the people and categories they show."
+  def broadcast(ids), do: PubSub.broadcast(Abakus.PubSub, @topic, {:expenses_changed, ids})
 
   @doc "The expense with `id`, deleted ones too, with category, payer and shares; or nil."
   def get_expense(%Scope{} = scope, id) do
@@ -323,9 +324,12 @@ defmodule Abakus.Kasse.Expenses do
       end
 
     changeset =
-      if category_id && not Repo.exists?(where(Category, id: ^category_id)),
-        do: Changeset.add_error(changeset, :category_id, "Unbekannte Kategorie."),
-        else: changeset
+      if category_id &&
+           not Repo.exists?(
+             from c in Category, where: c.id == ^category_id and is_nil(c.deleted_at)
+           ),
+         do: Changeset.add_error(changeset, :category_id, "Unbekannte Kategorie."),
+         else: changeset
 
     if changeset.valid?, do: {:ok, changeset}, else: {:error, %{changeset | action: action}}
   end
@@ -551,7 +555,9 @@ defmodule Abakus.Kasse.Expenses do
     Repo.all(
       from e in Expense,
         join: c in assoc(e, :category),
-        where: is_nil(e.deleted_at) and not e.reimbursement and is_nil(c.archived_at),
+        where:
+          is_nil(e.deleted_at) and not e.reimbursement and is_nil(c.archived_at) and
+            is_nil(c.deleted_at),
         order_by: [desc: e.date, desc: e.id],
         select: {e.title, e.category_id}
     )

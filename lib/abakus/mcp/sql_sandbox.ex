@@ -1,7 +1,7 @@
 defmodule Abakus.MCP.SqlSandbox do
   @moduledoc """
   Runs one query on an in-memory copy of the tables the MCP may see; no other table is ever
-  copied, and of the shares and manual rates only the live rows, not the tombstones. The copy comes from the database
+  copied, and of the categories, shares and manual rates only the live rows, not the tombstones. The copy comes from the database
   file, attached read-only and detached again; then
   the connection only reads (`query_only`) and may neither attach nor run pragmas. The query is
   embedded as a subquery that SQLite must compile whole, so only a single SELECT runs, and is
@@ -13,7 +13,7 @@ defmodule Abakus.MCP.SqlSandbox do
 
   @exposed ~w(kasse_participants kasse_categories kasse_expenses kasse_expense_shares kasse_recurring_expenses
                kasse_activities kasse_settings kasse_manual_rates exchange_rates)
-  @live_only ~w(kasse_expense_shares kasse_manual_rates)
+  @live_only ~w(kasse_categories kasse_expense_shares kasse_manual_rates)
   @max_query 100_000
   @max_cell 2000
   # Enough bytes for 2000 characters of up to four bytes each.

@@ -163,14 +163,16 @@ defmodule Abakus.Kasse.BudgetLink do
   Writes what a change of an expense means for the linked transactions, inside the caller's database transaction:
   `old` and `new` are the expense before and after (nil for none, both with payer and shares). For the link of the
   person `:by`, `:budget_account_id` chooses the account of a reimbursement (nil for none; left out, it stays), and
-  `:adopt` is a transaction of the register that becomes the new expense's instead of a new one. Returns `:ok` or
-  `{:error, message}`, in German.
+  `:adopt` is a transaction of the register that becomes the new expense's instead of a new one. With
+  `reconciled: :confirmed` the expense leads a reconciled transaction too, as after a device's change, which nobody
+  can take back. Returns `:ok` or `{:error, message}`, in German.
   """
   def expense_written(old, new, opts \\ []) do
     links = Repo.all(from l in Link, order_by: l.participant_id, preload: :participant)
+    reconciled = Keyword.take(opts, [:reconciled])
 
     Enum.reduce_while(links, :ok, fn link, :ok ->
-      choice = if opts[:by] == link.participant_id, do: opts, else: []
+      choice = if opts[:by] == link.participant_id, do: opts, else: reconciled
 
       case write(Scope.for_participant(link.participant), link, old, new, choice) do
         :ok -> {:cont, :ok}
@@ -187,7 +189,15 @@ defmodule Abakus.Kasse.BudgetLink do
     account = Keyword.get(choice, :budget_account_id, current)
 
     with :ok <- check_account(scope, account, current) do
-      written = %{scope: scope, link: link, id: expense_id, old: old, account: current}
+      written = %{
+        scope: scope,
+        link: link,
+        id: expense_id,
+        old: old,
+        account: current,
+        reconciled: Keyword.take(choice, [:reconciled])
+      }
+
       write_wanted(written, linked, wanted(new, link, account), choice[:adopt])
     end
   end
@@ -203,11 +213,12 @@ defmodule Abakus.Kasse.BudgetLink do
       else: :ok
   end
 
-  defp write_wanted(written, linked, nil, _adopt), do: remove(written.scope, written.id, linked)
+  defp write_wanted(written, linked, nil, _adopt),
+    do: remove(written.scope, written.id, linked, written.reconciled)
 
   defp write_wanted(written, linked, wanted, _adopt) do
     old = wanted(written.old, written.link, written.account)
-    change(written.scope, written.id, linked, old, wanted)
+    change(written, linked, old, wanted)
   end
 
   defp started?(%Link{start_date: nil}, _date), do: true
@@ -306,15 +317,19 @@ defmodule Abakus.Kasse.BudgetLink do
     end
   end
 
-  defp remove(scope, expense_id, transaction) do
-    with :ok <- check_unreconciled(transaction),
+  defp remove(scope, expense_id, transaction, reconciled \\ []) do
+    with :ok <- check_unreconciled(transaction, reconciled),
          {:ok, _deleted} <-
-           Ledger.delete_transaction(scope, transaction, led_by: {:kasse_expense, expense_id}) do
+           Ledger.delete_transaction(
+             scope,
+             transaction,
+             [led_by: {:kasse_expense, expense_id}] ++ reconciled
+           ) do
       :ok
     end
   end
 
-  defp change(scope, expense_id, transaction, old, new) do
+  defp change(written, transaction, old, new) do
     changed? = &(is_nil(old) or Map.fetch!(old, &1) != Map.fetch!(new, &1))
     written_memo? = is_nil(old) or transaction.memo == old.memo
 
@@ -330,20 +345,27 @@ defmodule Abakus.Kasse.BudgetLink do
       |> Enum.filter(&elem(&1, 0))
       |> Enum.reduce(%{}, &Map.merge(&2, elem(&1, 1)))
 
-    if attrs == %{}, do: :ok, else: rewrite(scope, expense_id, transaction, attrs)
+    if attrs == %{},
+      do: :ok,
+      else: rewrite(written.scope, written.id, transaction, attrs, written.reconciled)
   end
 
-  defp rewrite(scope, expense_id, transaction, attrs) do
-    with :ok <- check_unreconciled(transaction),
+  defp rewrite(scope, expense_id, transaction, attrs, reconciled \\ []) do
+    with :ok <- check_unreconciled(transaction, reconciled),
          {:ok, _transaction} <-
-           Ledger.update_transaction(scope, transaction, attrs,
-             led_by: {:kasse_expense, expense_id}
+           Ledger.update_transaction(
+             scope,
+             transaction,
+             attrs,
+             [led_by: {:kasse_expense, expense_id}] ++ reconciled
            ) do
       :ok
     end
   end
 
-  defp check_unreconciled(transaction) do
+  defp check_unreconciled(_transaction, reconciled: :confirmed), do: :ok
+
+  defp check_unreconciled(transaction, _reconciled) do
     ids = Enum.reject([transaction.id, transaction.transfer_transaction_id], &is_nil/1)
 
     reconciled_in =

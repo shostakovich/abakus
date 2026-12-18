@@ -339,7 +339,9 @@ UI "Vorgeschlagene Rückzahlungen".
 _Avoid_: Netting
 
 **Kasse category**:
-A freely named, ordered kind of expense, e.g. "Lebensmittel"; archived, never deleted. UI "Kategorie".
+A freely named, ordered kind of expense, e.g. "Lebensmittel"; archived, not deleted. Only when two get one name,
+given offline on two devices, the server merges them into the oldest and deletes the other as a tombstone, the one
+way a Kasse category is deleted. UI "Kategorie".
 _Avoid_: Unqualified Category in code (that is the budget's)
 
 **Recurring expense**:

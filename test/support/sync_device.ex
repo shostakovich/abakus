@@ -17,11 +17,15 @@ defmodule Abakus.SyncDevice do
   def new(scope, id), do: pull(%__MODULE__{id: id, scope: scope})
 
   @doc "Changes fields of a row at the wall time `at`, all with one clock."
-  def edit(device, table, row_id, fields, %DateTime{} = at) do
+  def edit(device, table, row_id, fields, %DateTime{} = at),
+    do: write(device, [{table, row_id, fields}], at)
+
+  @doc "Changes fields of several rows, `{table, row_id, fields}`, at the wall time `at`, all with one clock."
+  def write(device, rows, %DateTime{} = at) do
     clock = device.clock |> Clock.tick(DateTime.to_unix(at, :millisecond), device.id)
 
     messages =
-      for {column, value} <- fields do
+      for {table, row_id, fields} <- rows, {column, value} <- fields do
         %{
           "table" => table,
           "row_id" => row_id,

@@ -12,7 +12,7 @@ defmodule Abakus.Sync do
   active participant reads the group's messages beside their own.
 
   `apply_messages/3` takes another device's messages in one database transaction (`Abakus.Sync.Incoming`) and
-  tells the owner's LiveViews over PubSub (`subscribe/1`); `rewrite/3` writes fields a device may not change again,
+  tells the pushing user's LiveViews over PubSub (`subscribe/1`); `rewrite/3` writes fields a device may not change again,
   unchanged. `pull/4` reads the messages after a cursor, and a device's waiting sync request
   hears of new ones once they have committed, the server's and the devices' (`subscribe_messages/1`).
   """
@@ -91,10 +91,13 @@ defmodule Abakus.Sync do
 
   @doc "Deletes the rows that are not deleted yet as tombstones, setting `deleted_at` and the `also` fields."
   def delete_all(queryable, also \\ []) do
+    query = Ecto.Queryable.to_query(queryable)
+    %{from: %{source: {_table, schema}}} = query
     now = DateTime.utc_now()
+    stamp = if :updated_at in schema.__schema__(:fields), do: [updated_at: now], else: []
 
-    update_all(from(r in queryable, where: is_nil(r.deleted_at)),
-      set: [deleted_at: now, updated_at: now] ++ also
+    update_all(from(r in query, where: is_nil(r.deleted_at)),
+      set: [deleted_at: now] ++ stamp ++ also
     )
   end
 
@@ -293,17 +296,18 @@ defmodule Abakus.Sync do
 
   @doc """
   Applies a device's messages for the scope's user (`Abakus.Sync.Incoming`), in one database transaction, and tells
-  the user's LiveViews and waiting devices. Returns `{:ok, applied}` with the number of messages stored, or `{:error, reason}`.
+  the user's LiveViews and the waiting devices that read them, the group's for the Kasse. Returns `{:ok, applied}` with the number of messages stored, or `{:error, reason}`.
   """
   def apply_messages(%Scope{user: %{id: user_id}} = scope, device, messages) do
     with {:ok, stored} <- Incoming.apply(scope, device, messages) do
-      if stored > 0 do
-        Phoenix.PubSub.broadcast(Abakus.PubSub, topic(user_id), {:synced, device})
-        tell_written(user_id, device)
-      end
-
-      {:ok, stored}
+      if stored != [], do: tell_applied(user_id, device, stored)
+      {:ok, length(stored)}
     end
+  end
+
+  defp tell_applied(user_id, device, stored) do
+    Phoenix.PubSub.broadcast(Abakus.PubSub, topic(user_id), {:synced, device})
+    for owner <- stored |> Enum.map(& &1.user_id) |> Enum.uniq(), do: tell_written(owner, device)
   end
 
   @doc "Subscribes to `{:synced, device}`, sent when another device's messages changed the user's budget."

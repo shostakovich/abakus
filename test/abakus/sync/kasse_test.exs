@@ -388,25 +388,6 @@ defmodule Abakus.Sync.KasseTest do
 
       assert_received {:written, "server"}
     end
-
-    test "changes nothing of the Kasse yet: its messages are ignored", %{h: h} do
-      scope = anna_scope(h)
-      expense = create!(equal(h, "Markt", 3001, "2026-11-02", h.anna, [h.anna, h.ben]), h.anna)
-      device = SyncDevice.new(scope, "mac")
-      before = last_message_id()
-
-      device
-      |> SyncDevice.edit(
-        "kasse_expenses",
-        expense.id,
-        %{title: "Wochenmarkt"},
-        ~U[2026-11-10 09:01:00Z]
-      )
-      |> SyncDevice.push()
-
-      assert Repo.get!(Expense, expense.id).title == "Markt"
-      assert messages_since(before) == []
-    end
   end
 
   describe "a transaction's reference to its expense" do

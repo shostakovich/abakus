@@ -1,14 +1,19 @@
 defmodule Abakus.Kasse.Categories do
   @moduledoc """
   The categories of expenses, in an order the group chooses. New ones go before "Sonstiges";
-  positions are renumbered 10, 20, … whenever the order changes. Every change is logged. The functions take the
-  caller's scope, which `Abakus.Kasse.Access` checks.
+  positions are renumbered 10, 20, … whenever the order changes. Every change is logged. Names are unique regardless
+  of case, compared as the column does (ASCII); categories two devices gave one name offline are merged into the
+  oldest after the sync (`merge/2`), which deletes the others as tombstones, the one way a category is deleted. The
+  functions take the caller's scope, which `Abakus.Kasse.Access` checks; deleted categories are none to them.
   """
 
   import Ecto.Query
 
   alias Abakus.Kasse.{Access, Activities}
+  alias Abakus.Kasse.BudgetLink.CategoryMapping
   alias Abakus.Kasse.Categories.Category
+  alias Abakus.Kasse.Expenses.Expense
+  alias Abakus.Kasse.Recurring.RecurringExpense
   alias Abakus.{Repo, Sync}
   alias Abakus.Users.Scope
   alias Ecto.Changeset
@@ -22,7 +27,7 @@ defmodule Abakus.Kasse.Categories do
   end
 
   defp all(which) do
-    Category
+    live()
     |> archived(which)
     |> order_by([c], [c.position, fragment("? COLLATE NOCASE", c.name), c.id])
     |> Repo.all()
@@ -35,14 +40,16 @@ defmodule Abakus.Kasse.Categories do
   @doc "The category with `id`, or nil."
   def get_category(%Scope{} = scope, id) do
     Access.check!(scope)
-    Repo.get(Category, id)
+    Repo.get(live(), id)
   end
 
   @doc "The category with `id`; raises if there is none."
   def get_category!(%Scope{} = scope, id) do
     Access.check!(scope)
-    Repo.get!(Category, id)
+    Repo.get!(live(), id)
   end
+
+  defp live, do: from(c in Category, where: is_nil(c.deleted_at))
 
   @doc "A changeset for the name form."
   def change_category(%Category{} = category, attrs \\ %{}),
@@ -55,7 +62,8 @@ defmodule Abakus.Kasse.Categories do
     Sync.write(fn ->
       active = all(:active)
 
-      with {:ok, category} <- Sync.insert(Category.changeset(%Category{}, attrs)),
+      with {:ok, changeset} <- free_name(Category.changeset(%Category{}, attrs), :insert),
+           {:ok, category} <- Sync.insert(changeset),
            :ok <- renumber(insert_before_other(active, category)),
            {:ok, _activity} <-
              Activities.log_settings(actor_id, "Kategorie „#{category.name}“ hinzugefügt") do
@@ -63,6 +71,19 @@ defmodule Abakus.Kasse.Categories do
       end
     end)
   end
+
+  defp free_name(%Changeset{valid?: true} = changeset, action) do
+    if taken?(Changeset.get_field(changeset, :name), changeset.data.id),
+      do: {:error, %{Category.name_taken(changeset) | action: action}},
+      else: {:ok, changeset}
+  end
+
+  defp free_name(changeset, action), do: {:error, %{changeset | action: action}}
+
+  defp taken?(name, nil), do: Repo.exists?(from c in live(), where: c.name == ^name)
+
+  defp taken?(name, id),
+    do: Repo.exists?(from c in live(), where: c.name == ^name and c.id != ^id)
 
   defp insert_before_other(active, category) do
     index = Enum.find_index(active, &(String.downcase(&1.name) == @other)) || length(active)
@@ -82,7 +103,8 @@ defmodule Abakus.Kasse.Categories do
     actor_id = Access.actor_id!(scope)
 
     Sync.write(fn ->
-      with {:ok, renamed} <- Sync.update(Category.changeset(category, attrs)),
+      with {:ok, changeset} <- free_name(Category.changeset(category, attrs), :update),
+           {:ok, renamed} <- Sync.update(changeset),
            {:ok, _activity} <- log_rename(actor_id, category.name, renamed.name) do
         {:ok, renamed}
       end
@@ -155,5 +177,83 @@ defmodule Abakus.Kasse.Categories do
            Activities.log_settings(actor_id, "Kategorie „#{category.name}“ #{verb}") do
       {:ok, category}
     end
+  end
+
+  @doc """
+  The live categories that share their name with one of `ids` and with another live one, as `{oldest, others}` per
+  name, the oldest by id.
+  """
+  def namesakes(ids) do
+    Repo.all(from c in live(), where: c.id in ^ids, select: c.name)
+    |> Enum.uniq_by(&String.downcase(&1, :ascii))
+    |> Enum.flat_map(fn name ->
+      case Repo.all(from c in live(), where: c.name == ^name, order_by: c.id) do
+        [oldest | [_ | _] = others] -> [{oldest, others}]
+        _alone -> []
+      end
+    end)
+  end
+
+  @doc """
+  Merges the categories `merged` into `into` as part of a sync write: their expenses, the templates of recurring
+  expenses and the budget link's mapping point at `into`, which keeps a mapping of its own, and they are deleted as
+  tombstones. The system logs it.
+  """
+  def merge(%Category{} = into, merged) do
+    ids = Enum.map(merged, & &1.id)
+    now = DateTime.utc_now()
+
+    Sync.update_all(from(e in Expense, where: e.category_id in ^ids),
+      set: [category_id: into.id, updated_at: now]
+    )
+
+    move_templates(ids, into.id)
+    move_mapping(ids, into.id)
+    Sync.delete_all(from(c in Category, where: c.id in ^ids))
+
+    with {:ok, _activity} <-
+           Activities.log_settings(nil, "Gleichnamige Kategorien „#{into.name}“ zusammengeführt"),
+         do: :ok
+  end
+
+  @doc "Points the templates of recurring expenses in the categories `ids` at `into_id`, as part of a sync write."
+  def move_templates(ids, into_id) do
+    for %RecurringExpense{template: %{category_id: id}} = rule <- Repo.all(RecurringExpense),
+        id in ids do
+      rule
+      |> Changeset.change()
+      |> Changeset.put_embed(:template, %{category_id: into_id})
+      |> Sync.update!()
+    end
+
+    :ok
+  end
+
+  defp move_mapping(ids, into_id) do
+    mapped = from(m in CategoryMapping, where: m.category_id in ^ids)
+
+    kept =
+      if not Repo.exists?(where(CategoryMapping, category_id: ^into_id)),
+        do: Repo.one(from m in mapped, order_by: m.category_id, limit: 1, select: m.category_id)
+
+    if kept do
+      Repo.delete_all(from m in mapped, where: m.category_id != ^kept)
+      Repo.update_all(where(CategoryMapping, category_id: ^kept), set: [category_id: into_id])
+    else
+      Repo.delete_all(mapped)
+    end
+  end
+
+  @doc "The live category that shares its name with each deleted one of `ids`, by the deleted one's id."
+  def successors(ids) do
+    Repo.all(
+      from d in Category,
+        join: c in Category,
+        on: c.name == d.name and is_nil(c.deleted_at),
+        where: d.id in ^ids and not is_nil(d.deleted_at),
+        group_by: d.id,
+        select: {d.id, min(c.id)}
+    )
+    |> Map.new()
   end
 end

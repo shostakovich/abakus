@@ -1,0 +1,354 @@
+defmodule Abakus.Kasse.Incoming do
+  @moduledoc """
+  What the server does with a device's messages for the Kasse's tables (ADR 0033, `sync/PROTOCOL.md`), as part of
+  `Abakus.Sync.Incoming`, which applies them field by field like the budget's from the devices of active
+  participants.
+
+  Only the server adds participants: a message for a participant the server does not have is dropped. A device may
+  not change an activity entry it did not create, delete a category, give a participant a name another one has,
+  nor make an expense an occurrence of a recurring expense, unless it is the first one, the expense the rule was set
+  up from; such a message is refused, and the server writes the field again.
+
+  Afterwards the server, writing like any writer: names the device's participant as the actor of its new activity
+  entries; deletes a live share written before the expense's money block, which an older block added and the winning
+  one did not know (ADR 0034); logs a refused name; merges live categories of one name into the oldest
+  (`Abakus.Kasse.Categories.merge/2`) and points what the messages pointed at a merged category at the live one of
+  its name; writes the budget link's transactions of the changed expenses with the budget owner's scope, reconciled
+  ones too; and, once committed, tells the web's open pages and catches up the recurring expenses that are due.
+  """
+
+  import Ecto.Query
+
+  alias Abakus.Kasse.{Activities, BudgetLink, Categories, Expenses}
+  alias Abakus.Kasse.Activities.Activity
+  alias Abakus.Kasse.Categories.Category
+  alias Abakus.Kasse.Expenses.{Expense, ExpenseShare}
+  alias Abakus.Kasse.Participants.Participant
+  alias Abakus.Kasse.Recurring.{Job, RecurringExpense}
+  alias Abakus.{Repo, Sync}
+  alias Abakus.Sync.{FieldClock, Tables}
+  alias Abakus.Users.Scope
+
+  @doc "The rows `{schema, id}` of the group a device may write: all but participants the server does not have."
+  def writable(rows) do
+    participants = for {Participant, id} <- rows, do: id
+
+    known =
+      MapSet.new(
+        in_chunks(
+          participants,
+          &Repo.all(from p in Participant, where: p.id in ^&1, select: p.id)
+        )
+      )
+
+    Enum.filter(rows, fn {schema, id} -> schema != Participant or MapSet.member?(known, id) end)
+  end
+
+  @doc "Sorts the messages, the newest one of each field, into `{applied, refused}`."
+  def check(messages) do
+    rows =
+      messages
+      |> Enum.filter(&Tables.group?(&1.schema))
+      |> Enum.group_by(&{&1.schema, &1.row_id})
+
+    refused =
+      [&changed_entries/1, &category_deletions/1, &taken_names/1, &occurrences/1]
+      |> Enum.flat_map(& &1.(rows))
+      |> MapSet.new(&field/1)
+
+    Enum.split_with(messages, &(not MapSet.member?(refused, field(&1))))
+  end
+
+  defp field(message), do: {message.schema, message.row_id, message.field}
+
+  defp changed_entries(rows) do
+    ids = for {{Activity, id}, _messages} <- rows, do: id
+
+    stored =
+      MapSet.new(in_chunks(ids, &Repo.all(from a in Activity, where: a.id in ^&1, select: a.id)))
+
+    for {{Activity, id}, messages} <- rows,
+        MapSet.member?(stored, id),
+        message <- messages,
+        do: message
+  end
+
+  defp category_deletions(rows),
+    do: for({{Category, _id}, messages} <- rows, %{field: :deleted_at} = m <- messages, do: m)
+
+  defp taken_names(rows) do
+    named = for {{Participant, _id}, messages} <- rows, %{field: :name} = m <- messages, do: m
+
+    twice =
+      named
+      |> Enum.group_by(&String.downcase(&1.decoded || "", :ascii))
+      |> Enum.flat_map(fn {_name, messages} ->
+        if length(messages) > 1, do: messages, else: []
+      end)
+
+    twice ++ Enum.filter(named -- twice, &name_taken?(&1.row_id, &1.decoded))
+  end
+
+  defp name_taken?(id, name),
+    do: Repo.exists?(from p in Participant, where: p.id != ^id and p.name == ^name)
+
+  # The server enters a rule's occurrences; a device only sets up a rule from an expense, its first occurrence.
+  defp occurrences(rows) do
+    expenses =
+      for {{Expense, id}, messages} <- rows,
+          Enum.any?(messages, &(&1.field in [:recurring_expense_id, :date])),
+          do: {id, messages}
+
+    stored =
+      expenses
+      |> Enum.map(&elem(&1, 0))
+      |> in_chunks(
+        &Repo.all(
+          from e in Expense,
+            where: e.id in ^&1,
+            select: {e.id, {e.recurring_expense_id, e.date}}
+        )
+      )
+      |> Map.new()
+
+    starts = rule_starts(rows)
+
+    linked =
+      Enum.map(expenses, fn {id, messages} ->
+        linked(id, messages, Map.get(stored, id, {nil, nil}), starts)
+      end)
+
+    Enum.flat_map(linked, & &1.refused) ++ colliding(linked)
+  end
+
+  defp linked(id, messages, {stored_rule, stored_date}, starts) do
+    rule_message = Enum.find(messages, &(&1.field == :recurring_expense_id))
+    date_message = Enum.find(messages, &(&1.field == :date))
+    date = if date_message, do: date_message.decoded, else: stored_date
+
+    refused? =
+      rule_message != nil and rule_message.decoded != stored_rule and
+        Map.get(starts, rule_message.decoded) != date
+
+    rule = if rule_message && not refused?, do: rule_message.decoded, else: stored_rule
+
+    %{
+      id: id,
+      rule: rule,
+      date: date,
+      written: Enum.reject([rule_message, date_message], &is_nil/1),
+      refused: if(refused?, do: [rule_message], else: [])
+    }
+  end
+
+  defp rule_starts(rows) do
+    stored = Map.new(Repo.all(from r in RecurringExpense, select: {r.id, r.start_date}))
+
+    for {{RecurringExpense, id}, messages} <- rows,
+        %{field: :start_date, decoded: start} <- messages,
+        into: stored,
+        do: {id, start}
+  end
+
+  # Two expenses of one rule on one date would break its unique index; both keep their old rule and date.
+  defp colliding(linked) do
+    linked = Enum.filter(linked, & &1.rule)
+
+    twice =
+      linked
+      |> Enum.group_by(&{&1.rule, &1.date})
+      |> Map.filter(fn {_key, l} -> length(l) > 1 end)
+
+    for expense <- linked,
+        Map.has_key?(twice, {expense.rule, expense.date}) or occurrence_taken?(expense),
+        message <- expense.written,
+        do: message
+  end
+
+  defp occurrence_taken?(%{id: id, rule: rule, date: date}) do
+    Repo.exists?(
+      from e in Expense,
+        where: e.id != ^id and e.recurring_expense_id == ^rule and e.date == ^date
+    )
+  end
+
+  @doc "The expenses the messages change, before they apply, with payer and shares, by id."
+  def before(messages), do: messages |> expense_ids() |> expenses()
+
+  defp expense_ids(messages) do
+    own = for %{schema: Expense, row_id: id} <- messages, uniq: true, do: id
+    Enum.uniq(own ++ share_expense_ids(messages))
+  end
+
+  defp share_expense_ids(messages) do
+    shares = for %{schema: ExpenseShare, row_id: id} <- messages, uniq: true, do: id
+    new = for %{schema: ExpenseShare, field: :expense_id, decoded: id} <- messages, id, do: id
+
+    stored =
+      in_chunks(
+        shares,
+        &Repo.all(from s in ExpenseShare, where: s.id in ^&1, select: s.expense_id)
+      )
+
+    Enum.uniq(stored ++ new)
+  end
+
+  defp expenses(ids) do
+    ids
+    |> in_chunks(&Repo.all(from e in Expense, where: e.id in ^&1, preload: [:paid_by, :shares]))
+    |> Map.new(&{&1.id, &1})
+  end
+
+  @doc """
+  Settles what the applied and the refused messages need, `before` the expenses as `before/1` gave them, in a sync
+  write; `:ok` or `{:error, reason}`.
+  """
+  def settle(%Scope{} = scope, applied, refused, before) do
+    case Enum.filter(applied, &Tables.group?(&1.schema)) do
+      [] when refused == [] -> :ok
+      applied -> Sync.write(fn -> settled(scope, applied, refused, before) end) |> ok()
+    end
+  end
+
+  defp ok({:ok, nil}), do: :ok
+  defp ok(error), do: error
+
+  defp settled(scope, applied, refused, before) do
+    with :ok <- own_entries(scope, applied),
+         :ok <- leave_older_shares(applied),
+         :ok <- log_taken_names(refused),
+         {:ok, before} <- merge_categories(applied, before),
+         :ok <- follow_merged(applied),
+         {:ok, ids} <- link_budget(applied, before) do
+      after_commit(applied, ids)
+      {:ok, nil}
+    end
+  end
+
+  defp own_entries(%Scope{participant: %Participant{id: own}}, applied) do
+    ids = for %{schema: Activity, row_id: id} <- applied, uniq: true, do: id
+
+    for chunk <- Enum.chunk_every(ids, 1000) do
+      Sync.update_all(
+        from(a in Activity,
+          where: a.id in ^chunk and (is_nil(a.actor_id) or a.actor_id != ^own)
+        ),
+        set: [actor_id: own]
+      )
+    end
+
+    :ok
+  end
+
+  # A block writes the shares its writer knew; one that an older block added stays alive unless this deletes it.
+  defp leave_older_shares(applied) do
+    money = Expense.money_fields()
+
+    blocks =
+      for %{schema: Expense, field: field, row_id: id} <- applied, field in money, do: id
+
+    ids = Enum.uniq(blocks ++ share_expense_ids(applied))
+
+    older = in_chunks(ids, &older_shares/1)
+
+    for chunk <- Enum.chunk_every(older, 1000),
+        do: Sync.delete_all(from s in ExpenseShare, where: s.id in ^chunk)
+
+    :ok
+  end
+
+  defp older_shares(expense_ids) do
+    Repo.all(
+      from s in ExpenseShare,
+        join: e in FieldClock,
+        on:
+          e.table == "kasse_expenses" and e.row_id == s.expense_id and
+            e.column == "amount_cents",
+        left_join: f in FieldClock,
+        on: f.table == "kasse_expense_shares" and f.row_id == s.id and f.column == "amount_cents",
+        where:
+          s.expense_id in ^expense_ids and is_nil(s.deleted_at) and
+            (is_nil(f.clock) or f.clock < e.clock),
+        select: s.id
+    )
+  end
+
+  defp log_taken_names(refused) do
+    Enum.reduce_while(refused, :ok, fn
+      %{schema: Participant, field: :name, row_id: id, decoded: name}, :ok ->
+        current = Repo.get!(Participant, id).name
+
+        case Activities.log_settings(
+               nil,
+               "Person „#{current}“ nicht umbenannt in „#{name}“: den Namen gibt es schon"
+             ) do
+          {:ok, _activity} -> {:cont, :ok}
+          error -> {:halt, error}
+        end
+
+      _other, :ok ->
+        {:cont, :ok}
+    end)
+  end
+
+  defp merge_categories(applied, before) do
+    ids = for %{schema: Category, row_id: id} <- applied, uniq: true, do: id
+    namesakes = Categories.namesakes(ids)
+    merged = for {_into, others} <- namesakes, category <- others, do: category.id
+
+    moved =
+      Repo.all(from e in Expense, where: e.category_id in ^merged, select: e.id)
+      |> expenses()
+
+    Enum.reduce_while(namesakes, {:ok, Map.merge(moved, before)}, fn {into, others}, ok ->
+      case Categories.merge(into, others) do
+        :ok -> {:cont, ok}
+        error -> {:halt, error}
+      end
+    end)
+  end
+
+  defp follow_merged(applied) do
+    expenses =
+      for %{schema: Expense, field: :category_id, decoded: id} = m <- applied,
+          id,
+          do: {m.row_id, id}
+
+    rules =
+      for %{schema: RecurringExpense, field: :template, decoded: %{category_id: id}} <- applied,
+          id,
+          do: id
+
+    successors = Categories.successors(Enum.uniq(Enum.map(expenses, &elem(&1, 1)) ++ rules))
+
+    for {expense_id, category_id} <- expenses, into_id = successors[category_id] do
+      Sync.update_all(where(Expense, id: ^expense_id),
+        set: [category_id: into_id, updated_at: DateTime.utc_now()]
+      )
+    end
+
+    for {deleted, into_id} <- successors, do: Categories.move_templates([deleted], into_id)
+    :ok
+  end
+
+  defp link_budget(applied, before) do
+    now = expenses(Enum.uniq(Map.keys(before) ++ expense_ids(applied)))
+    ids = Enum.sort(Map.keys(now))
+
+    Enum.reduce_while(ids, {:ok, ids}, fn id, ok ->
+      case BudgetLink.expense_written(before[id], now[id], reconciled: :confirmed) do
+        :ok -> {:cont, ok}
+        {:error, message} -> {:halt, {:error, {:rejected, message}}}
+      end
+    end)
+  end
+
+  defp after_commit(applied, ids) do
+    Repo.after_commit({__MODULE__, :expenses}, fn -> Expenses.broadcast(ids) end)
+
+    if Enum.any?(applied, &(&1.schema == RecurringExpense)),
+      do: Repo.after_commit({__MODULE__, :recurring}, &Job.run/0)
+  end
+
+  defp in_chunks(values, query), do: values |> Enum.chunk_every(1000) |> Enum.flat_map(query)
+end
