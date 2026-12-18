@@ -548,6 +548,50 @@ defmodule Abakus.Sync.KasseDevicesTest do
       refute Repo.get(RecurringExpense, id)
     end
 
+    test "keeps an expense given the rule and date of an occurrence there is off the rule", c do
+      c.iphone
+      |> SyncDevice.write(
+        [rule(c, "2026-11-09", "2026-12-09") | rent(c, c.rent, "2026-11-09")],
+        at(1)
+      )
+      |> SyncDevice.push()
+
+      other = create!(equal(c.h, "Miete", 60_000, "2026-11-02", c.h.ben, [c.h.anna, c.h.ben]))
+
+      iphone =
+        c.iphone
+        |> SyncDevice.edit(
+          "kasse_expenses",
+          other.id,
+          %{recurring_expense_id: c.rule, date: "2026-11-09"},
+          at(2)
+        )
+        |> SyncDevice.sync()
+
+      assert %Expense{recurring_expense_id: nil, date: ~D[2026-11-02]} =
+               Repo.get!(Expense, other.id)
+
+      SyncDevice.assert_converged(iphone, Expense, other.id)
+    end
+
+    test "keeps two new expenses of the rule on one date, off the rule", c do
+      twin = Ids.generate()
+
+      iphone =
+        c.iphone
+        |> SyncDevice.write(
+          [rule(c, "2026-11-09", "2026-12-09") | rent(c, c.rent, "2026-11-09")] ++
+            rent(c, twin, "2026-11-09"),
+          at(1)
+        )
+        |> SyncDevice.sync()
+
+      for id <- [c.rent, twin] do
+        assert %Expense{recurring_expense_id: nil, date: ~D[2026-11-09]} = Repo.get!(Expense, id)
+        SyncDevice.assert_converged(iphone, Expense, id)
+      end
+    end
+
     test "does not get occurrences entered on the device", c do
       occurrence = Ids.generate()
 

@@ -165,13 +165,14 @@ defmodule Abakus.Kasse.Incoming do
 
     linked =
       Enum.map(expenses, fn {id, messages} ->
-        linked(id, messages, Map.get(stored, id, {nil, nil}), starts)
+        linked(id, messages, Map.get(stored, id), starts)
       end)
 
     Enum.flat_map(linked, & &1.refused) ++ colliding(linked)
   end
 
-  defp linked(id, messages, {stored_rule, stored_date}, starts) do
+  defp linked(id, messages, stored, starts) do
+    {stored_rule, stored_date} = stored || {nil, nil}
     rule_message = Enum.find(messages, &(&1.field == :recurring_expense_id))
     date_message = Enum.find(messages, &(&1.field == :date))
     date = if date_message, do: date_message.decoded, else: stored_date
@@ -186,7 +187,7 @@ defmodule Abakus.Kasse.Incoming do
       id: id,
       rule: rule,
       date: date,
-      written: Enum.reject([rule_message, date_message], &is_nil/1),
+      written: Enum.reject([rule_message, stored && date_message], &is_nil/1),
       refused: if(refused?, do: [rule_message], else: [])
     }
   end
@@ -200,7 +201,8 @@ defmodule Abakus.Kasse.Incoming do
         do: {id, start}
   end
 
-  # Two expenses of one rule on one date would break its unique index; both keep their old rule and date.
+  # Two expenses of one rule on one date would break its unique index; both keep their old rule and date, a new one
+  # its date.
   defp colliding(linked) do
     linked = Enum.filter(linked, & &1.rule)
 

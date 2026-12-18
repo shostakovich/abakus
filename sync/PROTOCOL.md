@@ -254,7 +254,7 @@ and writing the field's current value again, a message that would make a stored 
 for an activity entry it has already, for a category's `deleted_at`, for a
 participant's `name` that another participant has (regardless of ASCII case) or that two get in one push, and for an
 expense's `recurring_expense_id` other than above, or one that with its `date` would give a rule two expenses on one
-date. After applying the messages it writes like any writer:
+date, and then that `date` too, unless the expense is new. After applying the messages it writes like any writer:
 
 - the device's participant as the `actor_id` of the new activity entries that name another or none;
 - the shares of an expense whose money or shares the messages changed as its winning money block (ADR 0034) has
