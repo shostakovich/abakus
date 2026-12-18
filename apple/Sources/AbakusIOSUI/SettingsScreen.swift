@@ -50,6 +50,11 @@
                         } label: {
                             Label(KasseRatesViewModel.title, systemImage: "dollarsign.arrow.circlepath")
                         }
+                        NavigationLink {
+                            KasseExportScreen(model: kasse.export)
+                        } label: {
+                            Label(KasseExportViewModel.title, systemImage: KasseExportViewModel.symbol)
+                        }
                     }
                 }
                 Section("Budget") {

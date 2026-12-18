@@ -419,3 +419,7 @@ title is suggested, or none. `sync/examples/kasse_settlement.json` holds Kasse b
 expenses with their live shares, each person's balance and the reimbursements that settle all balances, in their
 order. `sync/examples/kasse_conversion.json` holds foreign amounts converted into euro cents, typed rates read
 as decimal text and as shown, and the rate of a currency on a day from manual and ECB rates.
+`sync/examples/kasse_export.json` holds the Kasse's expenses and their export for several periods, the CSV and the
+JSON file byte for byte, which the apps make on the device as the web does. An expense's `created_at` and
+`updated_at` in the JSON are the web's timestamps, which do not sync; a device writes the moments of the expense's
+first and newest activity entry instead, or `null` without one.

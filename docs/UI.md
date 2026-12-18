@@ -236,7 +236,10 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   its category's symbol, the title and the template's amount, "Monatlich seit 01.10.2026 · Zahlt Ben" and "Nächster
   Termin 01.12.2026" or "pausiert", "Pausieren" or "Fortsetzen" as a swipe from the leading edge, "Vorlage
   aktualisieren" and "Löschen" (asking the web's question) from the trailing one, all in the context menu, under the
-  web's explanation that the due ones show after the next sync; Wechselkurse. A new name is typed into an
+  web's explanation that the due ones show after the next sync; Wechselkurse; Export (square.and.arrow.up), the
+  switches "Ab einem Datum" and "Bis zu einem Datum" with their dates "Von" and "Bis" ("„Bis“ liegt vor „Von“." in
+  red), then "Alle Ausgaben" with "CSV (Excel, Numbers)" and "JSON", each handing the file made on the device to the
+  share sheet, which also saves it to Files. A new name is typed into an
   alert; the web's sentence ("„Ben“ archiviert.", "„Ben“ gibt es schon.") stands under the list, red when refused.
   Only a participant changes them
 - Empfänger: the listed payees by initial under compact headers (the initial small and secondary, tight above its
@@ -328,9 +331,9 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   reimbursement a line with its amount and "Als erstattet markieren"
 - Aktivität as on the iPhone under "Wer hat wann was angelegt, geändert oder gelöscht."; a double click opens an
   entry's expense while it lives
-- The settings window (⌘,) holds, beside Sync, the Kasse's Gruppe, Teilnehmer, Kategorien, Wiederkehrende Ausgaben
-  and Wechselkurse as tabs, each a grouped form as on the iPhone with the row's actions as borderless symbol buttons
-  at its trailing edge
+- The settings window (⌘,) holds, beside Sync, the Kasse's Gruppe, Teilnehmer, Kategorien, Wiederkehrende Ausgaben,
+  Wechselkurse and Export as tabs, each a grouped form as on the iPhone with the row's actions as borderless symbol
+  buttons at its trailing edge; Export's "CSV (Excel, Numbers) …" and "JSON …" open the save panel
 
 ## Register
 

@@ -37,6 +37,9 @@ public struct SettingsView: View {
                 Tab(KasseRatesViewModel.title, systemImage: "dollarsign.arrow.circlepath") {
                     KasseRatesView(model: kasse.rates).frame(height: 560)
                 }
+                Tab(KasseExportViewModel.title, systemImage: KasseExportViewModel.symbol) {
+                    KasseExportView(model: kasse.export)
+                }
             }
         }
         .frame(width: 480)

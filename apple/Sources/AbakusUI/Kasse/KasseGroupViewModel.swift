@@ -10,6 +10,7 @@ public struct KasseSettingsModels {
     public let categories: KasseCategoriesViewModel
     public let recurring: KasseRecurringViewModel
     public let rates: KasseRatesViewModel
+    public let export: KasseExportViewModel
 
     public init(store: BudgetStore) {
         group = KasseGroupViewModel(store: store)
@@ -17,6 +18,7 @@ public struct KasseSettingsModels {
         categories = KasseCategoriesViewModel(store: store)
         recurring = KasseRecurringViewModel(store: store)
         rates = KasseRatesViewModel(store: store)
+        export = KasseExportViewModel(store: store)
     }
 }
 

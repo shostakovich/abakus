@@ -74,7 +74,7 @@ enum KasseChanges {
         let newSplit = splitSummary(new, names: names)
         let formatter = BudgetFormatter()
         var fields: [(String, String, String)] = [
-            ("Art", kind(old), kind(new)), ("Titel", old.title, new.title),
+            ("Art", old.kind, new.kind), ("Titel", old.title, new.title),
             ("Betrag", plain(SyncFormat.cents(old.amount)), plain(SyncFormat.cents(new.amount))),
             ("Originalbetrag", original(old), original(new)),
             ("Datum", formatter.dateLong(old.date), formatter.dateLong(new.date)),
@@ -106,10 +106,6 @@ enum KasseChanges {
         }
         return formatter.money(minorUnits: minor, currency: currency)
             .replacingOccurrences(of: BudgetFormatter.unitSpace, with: " ")
-    }
-
-    private static func kind(_ expense: KasseExpense) -> String {
-        expense.isReimbursement ? "Rückzahlung" : "Ausgabe"
     }
 
     private static func original(_ expense: KasseExpense) -> String {

@@ -214,6 +214,9 @@ public struct KasseExpense: Hashable, Identifiable, Sendable {
 
     public var isForeign: Bool { !KasseCurrency.isEuro(originalCurrency) }
 
+    /// "Rückzahlung" or "Ausgabe".
+    public var kind: String { isReimbursement ? "Rückzahlung" : "Ausgabe" }
+
     public func share(of participantId: String) -> Decimal {
         shares.first { $0.participantId == participantId }?.amount ?? 0
     }

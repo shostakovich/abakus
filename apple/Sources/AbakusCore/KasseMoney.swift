@@ -73,6 +73,15 @@ public enum KasseMoney {
         return point >= digits.count && exponential.count < text.count ? String(text.dropLast(2)) : text
     }
 
+    /// A rate as the web's JSON writes a float, `:erlang.float_to_binary(rate, [:short])`: decimal or with an
+    /// exponent, whichever is shorter, decimal on a tie ("1.0", "0.0001", "1.0e3", "1.7e4", "8.5e-4").
+    public static func floatText(_ rate: Double) -> String {
+        let (digits, point) = shortestDigits(rate)
+        let decimal = fixed(rate, separator: ".", wholeSuffix: ".0")
+        let exponential = "\(digits.prefix(1)).\(digits.count > 1 ? String(digits.dropFirst()) : "0")e\(point - 1)"
+        return (rate < 0 ? "-" : "") + (exponential.count < decimal.count ? exponential : decimal)
+    }
+
     private static func fixed(_ value: Double, separator: String, wholeSuffix: String) -> String {
         let (digits, point) = shortestDigits(value)
         if point <= 0 { return "0" + separator + String(repeating: "0", count: -point) + digits }
