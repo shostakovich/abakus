@@ -13,14 +13,16 @@ defmodule Abakus.Kasse.Incoming do
   entries; deletes a live share written before the expense's money block, which an older block added and the winning
   one did not know (ADR 0034); logs a refused name; merges live categories of one name into the oldest
   (`Abakus.Kasse.Categories.merge/2`) and points what the messages pointed at a merged category at the live one of
-  its name; writes the budget link's transactions of the changed expenses with the budget owner's scope, reconciled
-  ones too; and, once committed, tells the web's open pages and catches up the recurring expenses that are due.
+  its name; writes the budget link's transactions of the changed expenses, and of those whose budget account of a
+  reimbursement changed, with the budget owner's scope, reconciled ones too; and, once committed, tells the web's
+  open pages and catches up the recurring expenses that are due.
   """
 
   import Ecto.Query
 
   alias Abakus.Kasse.{Activities, BudgetLink, Categories, Expenses}
   alias Abakus.Kasse.Activities.Activity
+  alias Abakus.Kasse.BudgetLink.ReimbursementAccount
   alias Abakus.Kasse.Categories.Category
   alias Abakus.Kasse.Expenses.{Expense, ExpenseShare}
   alias Abakus.Kasse.Participants.Participant
@@ -177,7 +179,24 @@ defmodule Abakus.Kasse.Incoming do
 
   defp expense_ids(messages) do
     own = for %{schema: Expense, row_id: id} <- messages, uniq: true, do: id
-    Enum.uniq(own ++ share_expense_ids(messages))
+    Enum.uniq(own ++ share_expense_ids(messages) ++ account_expense_ids(messages))
+  end
+
+  defp account_expense_ids(messages) do
+    rows = for %{schema: ReimbursementAccount, row_id: id} <- messages, uniq: true, do: id
+
+    new =
+      for %{schema: ReimbursementAccount, field: :expense_id, decoded: id} <- messages,
+          id,
+          do: id
+
+    stored =
+      in_chunks(
+        rows,
+        &Repo.all(from r in ReimbursementAccount, where: r.id in ^&1, select: r.expense_id)
+      )
+
+    Enum.uniq(stored ++ new)
   end
 
   defp share_expense_ids(messages) do
@@ -204,11 +223,13 @@ defmodule Abakus.Kasse.Incoming do
   write; `:ok` or `{:error, reason}`.
   """
   def settle(%Scope{} = scope, applied, refused, before) do
-    case Enum.filter(applied, &Tables.group?(&1.schema)) do
+    case Enum.filter(applied, &kasse?(&1.schema)) do
       [] when refused == [] -> :ok
       applied -> Sync.write(fn -> settled(scope, applied, refused, before) end) |> ok()
     end
   end
+
+  defp kasse?(schema), do: Tables.group?(schema) or schema == ReimbursementAccount
 
   defp ok({:ok, nil}), do: :ok
   defp ok(error), do: error
@@ -239,6 +260,8 @@ defmodule Abakus.Kasse.Incoming do
 
     :ok
   end
+
+  defp own_entries(_scope, _applied), do: :ok
 
   # A block writes the shares its writer knew; one that an older block added stays alive unless this deletes it.
   defp leave_older_shares(applied) do

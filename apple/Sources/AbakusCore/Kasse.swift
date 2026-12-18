@@ -20,11 +20,14 @@ public struct Kasse: Hashable, Sendable {
     public internal(set) var manualRates: [KasseManualRate]
     /// Live ones, the active ones first, by next date.
     public internal(set) var recurringExpenses: [KasseRecurringExpense]
+    /// The budget owner's choices of a reimbursement's budget account, by expense id; only theirs hold any.
+    public internal(set) var budgetAccounts: [String: KasseBudgetAccount]
 
     public init(
         groupName: String? = nil, participants: [KasseParticipant] = [], categories: [KasseCategory] = [],
         expenses: [KasseExpense] = [], activities: [KasseActivity] = [], deletedExpenseIds: Set<String> = [],
-        manualRates: [KasseManualRate] = [], recurringExpenses: [KasseRecurringExpense] = []
+        manualRates: [KasseManualRate] = [], recurringExpenses: [KasseRecurringExpense] = [],
+        budgetAccounts: [String: KasseBudgetAccount] = [:]
     ) {
         storedGroupName = groupName
         self.participants = participants.sorted(by: Self.byName)
@@ -34,6 +37,7 @@ public struct Kasse: Hashable, Sendable {
         self.deletedExpenseIds = deletedExpenseIds
         self.manualRates = manualRates.sorted(by: Self.byCurrencyNewestFirst)
         self.recurringExpenses = recurringExpenses.sorted(by: Self.byDueDate)
+        self.budgetAccounts = budgetAccounts
     }
 
     /// The group's name, "Kasse" until somebody names it.
@@ -71,7 +75,8 @@ public struct Kasse: Hashable, Sendable {
             manualRates: live("kasse_manual_rates").compactMap { KasseManualRate(id: $0.key, row: $0.value) },
             recurringExpenses: live("kasse_recurring_expenses").compactMap {
                 KasseRecurringExpense(id: $0.key, row: $0.value)
-            })
+            },
+            budgetAccounts: Self.budgetAccounts(rows["kasse_reimbursement_accounts"] ?? [:]))
     }
 
     public func expense(_ id: String) -> KasseExpense? {

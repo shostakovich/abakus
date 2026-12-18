@@ -27,6 +27,8 @@ public enum BudgetError: Error, Equatable, Sendable, LocalizedError {
     case categoryInUse
     case categoryGroupNotEmpty
     case transferIntoMoveTarget(String)
+    /// A transfer with the shared-expenses account, which only a reimbursement entered in the Kasse writes.
+    case transferWithSharedExpenses(String)
     case emptyPayeeName
     case transferPayeeName(String)
     case transferPayeeCannotBeRenamed
@@ -64,6 +66,7 @@ public enum BudgetError: Error, Equatable, Sendable, LocalizedError {
         case .categoryGroupNotEmpty: "Nur leere Gruppen lassen sich löschen."
         case .transferIntoMoveTarget(let name):
             "Mindestens eine dieser Buchungen ist eine Umbuchung mit „\(name)“, darum wird keine verschoben."
+        case .transferWithSharedExpenses(let name): "Eine Umbuchung mit „\(name)“ ist eine Rückzahlung."
         case .emptyPayeeName: "Ungültiger Empfänger"
         case .transferPayeeName: "Ungültiger Empfängername"
         case .transferPayeeCannotBeRenamed: "Der Empfänger einer Umbuchung lässt sich nicht umbenennen."

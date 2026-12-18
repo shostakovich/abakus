@@ -3,8 +3,8 @@ import AbakusUI
 import SwiftUI
 
 /// The expense form as the Mac's form sheet: the web's fields in its order, each error under its field, "Für wen?"
-/// as checkboxes with each weight and share, the history of a saved expense with "Als wiederkehrend einrichten", and
-/// "Löschen" on the left of the footer.
+/// as checkboxes with each weight and share, "Im Budget" and the history of a saved expense with "Als wiederkehrend
+/// einrichten", and "Löschen" on the left of the footer.
 struct KasseExpenseSheet: View {
     let model: KasseExpensesViewModel
     @Bindable var form: KasseExpenseForm
@@ -28,7 +28,11 @@ struct KasseExpenseSheet: View {
                 } footnote: {
                     error(.title)
                 }
-                FormSheetRow("Datum") { dateField }
+                FormSheetRow("Datum") {
+                    dateField
+                } footnote: {
+                    error(.date)
+                }
                 FormSheetRow("Kategorie") {
                     Picker("Kategorie", selection: $form.categoryId) {
                         Text(KasseExpenseForm.noCategory).tag(String?.none)
@@ -53,6 +57,7 @@ struct KasseExpenseSheet: View {
                 }
             }
             forWhom
+            if let booking = model.formBooking { bookingSection(booking) }
             if !form.isNew { history }
         }
         .defaultFocus($isTitleFocused, form.isNew)
@@ -106,6 +111,18 @@ struct KasseExpenseSheet: View {
         if form.isForeign { rateRows }
         FormSheetRow("") {
             Toggle(KasseExpenseForm.reimbursementLabel, isOn: $form.isReimbursement).toggleStyle(.checkbox)
+        }
+        if form.showsBudgetAccount {
+            FormSheetRow(KasseExpenseForm.budgetAccountLabel) {
+                Picker(KasseExpenseForm.budgetAccountLabel, selection: $form.budgetAccountId) {
+                    Text(KasseExpenseForm.budgetAccountOpen).tag(String?.none)
+                    ForEach(form.budgetAccountChoices) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
+                }
+                .labelsHidden()
+                .fixedSize()
+            } footnote: {
+                Text(KasseExpenseForm.budgetAccountHint).formFootnote()
+            }
         }
     }
 
@@ -194,6 +211,18 @@ struct KasseExpenseSheet: View {
                 Text(form.forWhomHint).formFootnote()
                 if !form.isReimbursement { Text(KasseExpenseForm.splitHint).formFootnote() }
             }
+        }
+    }
+
+    private func bookingSection(_ booking: KasseBooking) -> some View {
+        Section(KasseExpensesViewModel.bookingTitle) {
+            LabeledContent(KasseExpensesViewModel.bookingAmountLabel) {
+                Text(verbatim: booking.amountText).monospacedDigit()
+            }
+            LabeledContent(booking.label) { Text(verbatim: booking.value) }
+            Button(
+                KasseExpensesViewModel.showInRegisterTitle, systemImage: "list.bullet.rectangle",
+                action: model.showBookingClicked)
         }
     }
 

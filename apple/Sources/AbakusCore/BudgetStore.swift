@@ -9,8 +9,9 @@ public protocol BudgetStoring: AnyObject {
 }
 
 public enum KasseCommand: Hashable, Sendable {
-    /// A new expense, or a live one changed.
-    case saveExpense(KasseExpenseInput)
+    /// A new expense, or a live one changed, with the budget owner's choice of a reimbursement's budget account; nil
+    /// keeps it.
+    case saveExpense(KasseExpenseInput, budgetAccount: KasseBudgetAccount? = nil)
     case deleteExpense(id: String)
     /// A manual rate from a day on, replacing one of that day; nil for a rate that did not read.
     case putManualRate(currency: String, date: DateWithoutTime, rate: Double?)
@@ -128,7 +129,8 @@ public final class BudgetStore: BudgetStoring {
         let stamp = KasseEntryStamp(
             activityId: EntityID.createUID(now: moment), actorId: identity?.participantId, at: moment)
         switch command {
-        case .saveExpense(let input): try updated.saveExpense(input, stamp: stamp)
+        case .saveExpense(let input, let budgetAccount):
+            try updated.saveExpense(input, budgetAccount: budgetAccount, stamp: stamp)
         case .deleteExpense(let id): try updated.deleteExpense(id, stamp: stamp)
         case .putManualRate(let currency, let date, let rate):
             try updated.putManualRate(currency: currency, date: date, rate: rate, stamp: stamp)

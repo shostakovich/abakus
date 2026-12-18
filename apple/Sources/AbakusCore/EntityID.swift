@@ -59,6 +59,11 @@ public enum EntityID {
 
     public static let kasseSettings = named("kasse_settings")
 
+    /// The budget owner's row of a reimbursement's budget account.
+    public static func kasseReimbursementAccount(expenseId: String) -> String {
+        named("kasse_reimbursement_account", expenseId)
+    }
+
     /// The currency stays as stored, in capitals.
     public static func kasseManualRate(currency: String, date: DateWithoutTime) -> String {
         nameBased("kasse_manual_rate/\(KasseCurrency.normalized(currency))/\(date.description)")

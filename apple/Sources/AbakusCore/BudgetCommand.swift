@@ -58,14 +58,28 @@ public enum BudgetCommand: Hashable, Sendable {
     case setAllCategoryGroupsExpanded(Bool)
 }
 
+extension BudgetCommand {
+    var entersSchedules: Bool {
+        switch self {
+        case .enterScheduledTransactions, .enterDueScheduledTransactions: true
+        default: false
+        }
+    }
+}
+
 extension Budget {
-    /// No command changes what the source of a led transaction leads.
+    /// No command changes what the source of a led transaction leads, nor makes a transfer with the shared-expenses
+    /// account; entering due schedules goes on, and the server takes such a transfer back.
     public mutating func apply(_ command: BudgetCommand) throws {
         let before = self
         try run(command)
         if let leader = leaderOfChangedLedTransaction(since: before) {
             self = before
             throw BudgetError.ledTransaction(leader)
+        }
+        if !command.entersSchedules, let account = newTransferWithSharedExpenses(since: before) {
+            self = before
+            throw BudgetError.transferWithSharedExpenses(account.name)
         }
     }
 

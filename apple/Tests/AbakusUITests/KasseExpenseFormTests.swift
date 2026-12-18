@@ -80,6 +80,52 @@ import Testing
         #expect([-41, decimal("-40.99")].contains(store.kasse.balance(of: Self.anna)))
     }
 
+    @Test func aFormHasChangesOnceSomethingIsEnteredSoASwipeKeepsIt() throws {
+        model.addExpenseClicked()
+        let new = try #require(model.form)
+        #expect(!new.hasChanges)
+        new.amountText = "12"
+        #expect(new.hasChanges)
+        model.formCancelled()
+
+        model.expenseClicked(Self.hotel)
+        let saved = try #require(model.form)
+        #expect(!saved.hasChanges)
+        saved.toggle(Self.ben)
+        #expect(saved.hasChanges)
+        saved.toggle(Self.ben)
+        #expect(!saved.hasChanges)
+    }
+
+    @Test func aDateItsRuleHasAnExpenseOnAlreadyStandsAtTheDateAndKeepsTheForm() throws {
+        let kasse = Kasse(
+            participants: Self.kasse.participants,
+            expenses: [
+                KasseExpense(
+                    id: "0190abcd-0000-7000-8000-000000000e20", title: "Miete", date: Self.today, amount: 600,
+                    paidById: Self.anna, recurringExpenseId: "rule",
+                    shares: [KasseShare(participantId: Self.anna, amount: 600)]),
+                KasseExpense(
+                    id: "0190abcd-0000-7000-8000-000000000e21", title: "Miete",
+                    date: DateWithoutTime(year: 2026, month: 12, day: 6), amount: 600, paidById: Self.anna,
+                    recurringExpenseId: "rule", shares: [KasseShare(participantId: Self.anna, amount: 600)]),
+            ])
+        let model = KasseExpensesViewModel(
+            store: BudgetStore(
+                budget: RegisterFixture().budget, kasse: kasse,
+                identity: SyncIdentity(participantId: Self.anna, ownsBudget: false), today: { Self.today }))
+        model.expenseClicked("0190abcd-0000-7000-8000-000000000e21")
+        let form = try #require(model.form)
+        form.title = "Kaltmiete"
+        form.date = Self.today
+        model.formConfirmed()
+
+        #expect(model.form === form)
+        #expect(form.errors == [.date: "Für diesen Termin gibt es schon eine Ausgabe dieser Wiederholung."])
+        form.date = DateWithoutTime(year: 2026, month: 12, day: 7)
+        #expect(form.errors.isEmpty)
+    }
+
     @Test func errorsStandAtTheirFieldsAndGoWhenTheFieldChanges() throws {
         model.addExpenseClicked()
         let form = try #require(model.form)

@@ -59,7 +59,7 @@ public struct KasseExpenseInput: Hashable, Sendable {
 
 /// What a form shows at its fields when the Kasse refuses an expense.
 public enum KasseExpenseField: Hashable, Sendable {
-    case title, notes, paidBy, category, currency, amount, rate, parts, expense
+    case title, date, notes, paidBy, category, currency, amount, rate, parts, expense
 }
 
 public struct KasseExpenseError: Error, Hashable, Sendable, LocalizedError {
@@ -70,8 +70,8 @@ public struct KasseExpenseError: Error, Hashable, Sendable, LocalizedError {
     }
 
     public var errorDescription: String? {
-        [.expense, .title, .currency, .amount, .rate, .paidBy, .parts, .category, .notes].compactMap { messages[$0] }
-            .first
+        [.expense, .title, .date, .currency, .amount, .rate, .paidBy, .parts, .category, .notes]
+            .compactMap { messages[$0] }.first
     }
 
     public static func on(_ field: KasseExpenseField, _ message: String) -> KasseExpenseError {
@@ -98,8 +98,11 @@ extension Kasse {
     static let deletedMessage = "Diese Ausgabe wurde inzwischen gelöscht."
 
     /// Saves `input` as a new expense, or over the live expense with its id, with its activity entry; an expense
-    /// saved unchanged writes nothing. Shares stay while the split does (ADR 0034).
-    public mutating func saveExpense(_ input: KasseExpenseInput, stamp: KasseEntryStamp) throws(KasseExpenseError) {
+    /// saved unchanged writes nothing. Shares stay while the split does (ADR 0034). A `budgetAccount` is the budget
+    /// owner's choice for a reimbursement, saved even when the expense is not.
+    public mutating func saveExpense(
+        _ input: KasseExpenseInput, budgetAccount: KasseBudgetAccount? = nil, stamp: KasseEntryStamp
+    ) throws(KasseExpenseError) {
         let old = expense(input.id)
         if deletedExpenseIds.contains(input.id) { throw .on(.expense, Self.deletedMessage) }
         var (new, messages) = checked(input)
@@ -111,6 +114,7 @@ extension Kasse {
             }
         }
         guard messages.isEmpty else { throw KasseExpenseError(messages: messages) }
+        if let budgetAccount { budgetAccounts[input.id] = budgetAccount }
         guard let old else {
             expenses.append(new)
             expenses.sort(by: Self.newestFirst)
@@ -184,7 +188,7 @@ extension Kasse {
                 $0.id != input.id && $0.recurringExpenseId == ruleId && $0.date == input.date
             })
         {
-            messages[.expense] = "Für diesen Termin gibt es schon eine Ausgabe dieser Wiederholung."
+            messages[.date] = "Für diesen Termin gibt es schon eine Ausgabe dieser Wiederholung."
         }
         let euros = input.originalAmount == nil || KasseCurrency.isEuro(input.originalCurrency)
         var cents = SyncFormat.cents(input.amount)

@@ -74,6 +74,7 @@ public final class AppModel {
         register.onEditAccount = { [weak self] in self?.accountPropertiesClicked() }
         store.onReceive = { [weak self] in self?.register.endEditsOvertakenByChanges() }
         budget.callouts.onShowTransaction = { [weak self] id in self?.register.showTransaction(id) }
+        kasse.onShowTransaction = { [weak self] id in self?.register.showTransaction(id) }
         budget.callouts.onShowInAccountView = { [weak self] filter in self?.register.showFilteredView(filter) }
         budget.onShowAllAccounts = { [weak self] filter in self?.register.showAllAccounts(in: filter) }
         register.isTouch = device != .mac

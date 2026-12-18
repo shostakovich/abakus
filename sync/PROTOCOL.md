@@ -13,7 +13,8 @@ comparing it.
 
 The synced tables are the user's, `accounts`, `payees`, `payee_rename_conditions`, `transactions`, `subtransactions`,
 `scheduled_transactions`, `scheduled_subtransactions`, `category_groups`, `categories`, `assignments`,
-`target_versions` and `target_snoozes`, and the group's, the Kasse's (see [The Kasse](#the-kasse)). Users and the
+`target_versions`, `target_snoozes` and the budget owner's `kasse_reimbursement_accounts`, and the group's, the
+Kasse's (see [The Kasse](#the-kasse)). Users and the
 Depot keep integer ids and are not synced.
 
 ### New rows
@@ -255,15 +256,34 @@ date. After applying the messages it writes like any writer:
   the others' expenses and the templates of recurring expenses point at it, the budget link's category mapping
   moves to it unless it has one, the others get `deleted_at`, and an activity entry tells it. An expense or template
   that later points at a merged category points at the live one of its name instead;
-- the budget link's transactions of the expenses the messages changed, with the budget owner's scope, reconciled ones
-  too;
+- the budget link's transactions of the expenses the messages changed, and of those whose budget account of a
+  reimbursement they changed (below), with the budget owner's scope, reconciled ones too;
 
 and, once committed, it catches up the recurring expenses that are due when the messages changed one.
 
-The budget account a reimbursement is booked against in the budget owner's budget is a row of the budget owner, not
-of the group: `kasse_reimbursement_accounts`, with the id named after its expense above, and `expense_id`,
-`account_id` and `deleted_at`. It travels only in the budget owner's messages and points at their account. No writer
-writes it yet.
+### The budget link
+
+The budget owner's budget holds what the Kasse changes in their Kasse balance as transactions in the shared-expenses
+account, which the Kasse leads (see [Led transactions](#led-transactions)); the link itself, its start date and its
+category mapping are set on the web and not synced. A device joins an expense and its transaction by the
+transaction's `kasse_expense_id`, which arrives with the sync after the expense.
+
+- **A reimbursement's budget account** is a row of the budget owner, not of the group: `kasse_reimbursement_accounts`,
+  with the id named after its expense above, and `expense_id`, `account_id` and `deleted_at`. It travels only in the
+  budget owner's messages and points at their account. Choosing the account for a reimbursement that involves the
+  budget owner writes `expense_id` and `account_id`; leaving it open ("Noch offen") writes the row with `account_id`
+  `null`, which a deleted row means too.
+  The web's form, a transfer booked in the web's register and the budget owner's devices write it alike. The server
+  books the reimbursement as a transfer between the shared-expenses account and the row's account, or as a
+  transaction in the shared-expenses account without one; a reimbursement without a row keeps the account its
+  transfer has. A row naming an account the reimbursement cannot have, one that is not an open budget account other
+  than the shared-expenses account and not the one booked already, the server writes back to the booked one.
+- **No transfer with the shared-expenses account on a device.** Money between the budget owner and the group is a
+  reimbursement, entered in the Kasse; the apps offer no transfer with the account whose `shared_expenses` is set. The
+  server takes back a device's transaction or part that its messages make such a transfer: a new one it creates and
+  deletes again, an existing one keeps the `account_id`, `payee_id`, `transfer_transaction_id`,
+  `transfer_subtransaction_id` (a part's `transaction_id`) and `deleted_at` it had, written again. One that was such a
+  transfer already, as one booked on the web before the link's start date, changes as before.
 
 ## Lookup keys
 

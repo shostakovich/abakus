@@ -28,6 +28,9 @@ extension BudgetError {
             "Betrag, Datum, Konto und Empfänger ändern sich nur \(leader.inName); aufteilen oder löschen lässt sie sich "
                 + "hier nicht. Kategorie, Memo und Status lassen sich ändern."
         case .transferIntoMoveTarget: errorDescription
+        case .transferWithSharedExpenses(let name):
+            "„\(name)“ bucht die Kasse. Trage eine Rückzahlung in der Kasse ein und wähle dort das Konto im Budget; "
+                + "die Umbuchung folgt mit der Synchronisierung."
         case .emptyPayeeName: "Der neue Empfänger darf nicht leer sein."
         case .transferPayeeName(let name):
             "„\(name)“ ist kein gültiger Empfängername. „Transfer :“ am Anfang ist Umbuchungen vorbehalten."

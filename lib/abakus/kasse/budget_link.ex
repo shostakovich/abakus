@@ -11,8 +11,10 @@ defmodule Abakus.Kasse.BudgetLink do
 
   A reimbursement that involves them is a transfer between that account and the budget account they choose for it
   (`reimbursement_accounts/1`), without category; until they choose one, it is a transaction in that account with
-  the title as payee that still needs one. Money between them and the group can also start in the register
-  (`write_from_register/4`).
+  the title as payee that still needs one. Their choice is a synced row of theirs (`ReimbursementAccount`), which the
+  Kasse's form, a transfer in the register and their devices write; a reimbursement without one keeps the account its
+  transfer has. Money between them and the group can also start in the register (`write_from_register/4`), not on a
+  device (`Abakus.Kasse.BudgetLink.Incoming`).
 
   The transaction refers to its expense, which leads it: amount, date, payee and account follow every change of the
   expense, and the Ledger refuses them to anyone else. Category, memo, cleared state and approval are the register's;
@@ -27,9 +29,10 @@ defmodule Abakus.Kasse.BudgetLink do
   import Ecto.Query
 
   alias Abakus.Categories.Category, as: BudgetCategory
+  alias Abakus.Ids
   alias Abakus.Kasse
   alias Abakus.Kasse.{Access, AccessError, Expenses}
-  alias Abakus.Kasse.BudgetLink.{CategoryMapping, Link}
+  alias Abakus.Kasse.BudgetLink.{CategoryMapping, Link, ReimbursementAccount}
   alias Abakus.Kasse.Categories.Category
   alias Abakus.Kasse.Expenses.Expense
   alias Abakus.Kasse.Participants.Participant
@@ -186,9 +189,8 @@ defmodule Abakus.Kasse.BudgetLink do
     expense_id = (new || old).id
     linked = linked_transaction(scope, expense_id)
     current = linked && transfer_account_id(linked)
-    account = Keyword.get(choice, :budget_account_id, current)
 
-    with :ok <- check_account(scope, account, current) do
+    with {:ok, account} <- chosen_account(scope, expense_id, current, choice) do
       written = %{
         scope: scope,
         link: link,
@@ -243,6 +245,59 @@ defmodule Abakus.Kasse.BudgetLink do
          Enum.any?(reimbursement_accounts_of(scope.user.id), &(&1.id == account_id)),
        do: :ok,
        else: {:error, "Das Konto für die Rückzahlung gibt es im Budget nicht."}
+  end
+
+  # A choice writes the account row; without one the row tells, or else the transfer as it is.
+  defp chosen_account(scope, expense_id, current, choice) do
+    case Keyword.fetch(choice, :budget_account_id) do
+      {:ok, account} ->
+        with :ok <- check_account(scope, account, current),
+             do: {:ok, put_account_row(scope, expense_id, account)}
+
+      :error ->
+        {:ok, row_account(scope, expense_id, current)}
+    end
+  end
+
+  # A row naming an account the reimbursement cannot have, as one closed meanwhile, is written back to the transfer's.
+  defp row_account(scope, expense_id, current) do
+    case Repo.get_by(ReimbursementAccount,
+           id: Ids.kasse_reimbursement_account(expense_id),
+           user_id: scope.user.id
+         ) do
+      nil ->
+        current
+
+      row ->
+        account = ReimbursementAccount.account_id(row)
+
+        if check_account(scope, account, current) == :ok,
+          do: account,
+          else: put_account_row(scope, expense_id, current)
+    end
+  end
+
+  defp put_account_row(scope, expense_id, account_id) do
+    id = Ids.kasse_reimbursement_account(expense_id)
+
+    case Repo.get(ReimbursementAccount, id) do
+      nil when is_nil(account_id) ->
+        nil
+
+      nil ->
+        Sync.insert!(%ReimbursementAccount{
+          id: id,
+          user_id: scope.user.id,
+          expense_id: expense_id,
+          account_id: account_id
+        })
+
+      %ReimbursementAccount{} = row ->
+        if ReimbursementAccount.account_id(row) != account_id,
+          do: row |> Changeset.change(account_id: account_id, deleted_at: nil) |> Sync.update!()
+    end
+
+    account_id
   end
 
   defp wanted(nil, _link, _account_id), do: nil
@@ -565,6 +620,8 @@ defmodule Abakus.Kasse.BudgetLink do
     do: expense.paid_by_id == person_id or Expense.share_of(expense, person_id) != 0
 
   defp complete(scope, link, open, expense, side, account_id) do
+    put_account_row(scope, expense.id, account_id)
+
     with :ok <- remove(scope, expense.id, open) do
       adopt(scope, expense.id, side, wanted(expense, link, account_id))
     end

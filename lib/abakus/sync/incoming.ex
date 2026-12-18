@@ -7,11 +7,12 @@ defmodule Abakus.Sync.Incoming do
   same field. The rest are stored; a message for a row of another user, or pointing at one, is dropped, and so is one
   for the group's tables (ADR 0033) unless the scope is an active participant's, or one the Kasse does not let a
   device write (`Abakus.Kasse.Incoming`). A message changes its field when its clock is newer than the field's, unless
-  the field is not the device's to change (`Abakus.Sync.Authority`, `Abakus.Kasse.Incoming`); a row that does not
-  exist yet is created with the fields its messages bring and belongs to the scope's user, or to the group.
+  the field is not the device's to change (`Abakus.Sync.Authority`, `Abakus.Kasse.Incoming`) or would make a
+  transfer with the shared-expenses account (`Abakus.Kasse.BudgetLink.Incoming`); a row that does not exist yet is
+  created with the fields its messages bring and belongs to the scope's user, or to the group.
 
   Then the server settles what the rules need, writing like any writer: it writes the refused fields again and
-  deletes the parts added to a led transaction; an account without its transfer payee gets one; payees, or
+  deletes the parts added to a led transaction and the new transfers with the shared-expenses account; an account without its transfer payee gets one; payees, or
   categories in one group, that the messages created, renamed or moved and that share a lookup key with another one
   are merged into the oldest; what the messages point at a merged payee points at the end of its chain of
   successors; a deleted category without a successor or ending a cycle of successors, and a group still holding
@@ -23,6 +24,7 @@ defmodule Abakus.Sync.Incoming do
 
   alias Abakus.{Categories, Ids, Kasse, Ledger, LocalTime, Names, Repo, Sync}
   alias Abakus.Categories.Category
+  alias Abakus.Kasse.BudgetLink
   alias Abakus.Kasse.Expenses.Expense
   alias Abakus.Ledger.{Account, Payee}
   alias Abakus.Sync.{Authority, Clock, FieldClock, Message, Tables}
@@ -55,13 +57,20 @@ defmodule Abakus.Sync.Incoming do
     Sync.store_messages(fresh)
 
     {applied, refused, undone} = fresh |> winners() |> Authority.check()
+    {applied, taken_back, undone_transfers} = BudgetLink.Incoming.take_back(applied)
     {applied, kasse_refused} = Kasse.Incoming.check(applied)
     before = Kasse.Incoming.before(applied)
     touched = applied |> put_rows(user_id) |> Enum.flat_map(&touched/1)
     Sync.put_field_clocks(applied)
 
     with {:ok, _settled} <-
-           settle(scope, applied, touched, refused ++ refusals(kasse_refused), undone),
+           settle(
+             scope,
+             applied,
+             touched,
+             refused ++ taken_back ++ refusals(kasse_refused),
+             undone ++ undone_transfers
+           ),
          :ok <- Kasse.Incoming.settle(scope, applied, kasse_refused, before),
          :ok <- check_references(applied),
          do: {:ok, fresh}

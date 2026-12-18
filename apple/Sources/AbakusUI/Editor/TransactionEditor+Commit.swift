@@ -104,6 +104,9 @@ extension TransactionEditor {
                 return refusePayee(.invalidTransferPayee(name))
             }
             if target.id == clone.accountId { return refusePayee(.transferToSameAccount) }
+            if let refusal = sharedExpensesRefusal(to: target, keeping: Payee.sameName(typed, originalPayeeName)) {
+                return refusePayee(refusal)
+            }
             if target.onBudget && isOnBudget {
                 prompt = Self.categoryNotNeeded
                 if clone.categoryId == nil { skipCategory = true }
@@ -123,6 +126,15 @@ extension TransactionEditor {
         let backward = if case .clickedItem(let backward) = reason { backward } else { false }
         let after = skipCategory && tabOrder.contains(.field(.main(.category))) ? EditorFieldID.main(.category) : field
         return FocusMove(after: after, backward: backward)
+    }
+
+    /// Money with the shared-expenses account is a reimbursement, entered in the Kasse; a transfer the row has stays.
+    func sharedExpensesRefusal(to target: Account, keeping: Bool) -> BudgetError? {
+        guard !keeping,
+            let shared = [target, budget.account(withId: clone.accountId)].compactMap(\.self).first(
+                where: \.sharedExpenses)
+        else { return nil }
+        return .transferWithSharedExpenses(shared.name)
     }
 
     private func refusePayee(_ error: BudgetError) -> FocusMove? {

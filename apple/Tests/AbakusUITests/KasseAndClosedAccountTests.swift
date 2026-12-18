@@ -29,7 +29,7 @@ import Testing
         #expect(model.banner?.message == "Buchungen kommen aus der Kasse, keine Buchungen von Hand.")
     }
 
-    @Test func aNewTransactionNeverOffersItButTransfersIntoItStay() throws {
+    @Test func aNewTransactionNeverOffersItNorATransferWithIt() throws {
         let model = fixture().model(selection: .allAccounts)
         #expect(model.canAddTransactions)
         model.grid.beginNew()
@@ -39,7 +39,43 @@ import Testing
         #expect(accounts.contains("Giro"))
         #expect(!accounts.contains("Spliit"))
         let payees = editor.choices(for: .main(.payee), matching: "").map(\.kind)
-        #expect(payees.contains(.transfer(accountName: "Spliit")))
+        #expect(!payees.contains(.transfer(accountName: "Spliit")))
+        #expect(payees.contains(.transfer(accountName: "Tagesgeld")))
+    }
+
+    @Test func aTypedTransferWithItIsRefusedInTheRegisterASplitLineAndTheScheduler() throws {
+        var fixture = fixture()
+        let id = fixture.add(fixture.giro, -50)
+        let (model, store) = fixture.spied(selection: .allAccounts)
+        let instruction = "Eine Umbuchung mit „Spliit“ ist eine Rückzahlung."
+
+        model.beginEditing(id, column: .payee)
+        let editor = try #require(model.editor)
+        editor.retype("Transfer : Spliit")
+        editor.press(.tab)
+        #expect(editor.taskDialog?.instruction == instruction)
+        #expect(editor.text(.main(.payee)) == "Shop")
+        editor.answer(MessageChoice.close)
+
+        editor.fieldClicked(.main(.category))
+        editor.retype("Aufteilung")
+        editor.press(.escape, .tab)
+        let first = editor.subIds[0]
+        editor.fieldClicked(.sub(first, .payee))
+        editor.retype("Transfer : Spliit")
+        editor.press(.tab)
+        #expect(editor.taskDialog?.instruction == instruction)
+        #expect(editor.text(.sub(first, .payee)).isEmpty)
+        editor.answer(MessageChoice.close)
+        editor.activate(.cancel)
+
+        model.scheduler.addClicked()
+        let scheduled = try #require(model.scheduler.editor)
+        scheduled.fieldClicked(.main(.payee))
+        scheduled.retype("Transfer : Spliit")
+        scheduled.press(.tab)
+        #expect(scheduled.taskDialog?.instruction == instruction)
+        #expect(store.transactionSaves.isEmpty)
     }
 
     @Test func aNewScheduledTransactionNeverStartsInIt() throws {

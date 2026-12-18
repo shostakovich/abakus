@@ -4,8 +4,8 @@
     import SwiftUI
 
     /// The expense form as a sheet of grouped rows: the web's fields in its order, "Für wen?" with each person's
-    /// weight and share and the split below, the history of a saved expense with "Als wiederkehrend einrichten", and
-    /// "Löschen" as a block of its own.
+    /// weight and share and the split below, "Im Budget" and the history of a saved expense with "Als wiederkehrend
+    /// einrichten", and "Löschen" as a block of its own.
     /// Errors stand in red under their field.
     struct KasseExpenseSheet: View {
         let model: KasseExpensesViewModel
@@ -23,6 +23,7 @@
                         DatePicker("Datum", selection: date, displayedComponents: .date)
                             .environment(\.locale, Locale(identifier: locale.identifier))
                             .environment(\.calendar, locale.calendar)
+                        error(.date)
                         Picker("Kategorie", selection: $form.categoryId) {
                             Text(KasseExpenseForm.noCategory).tag(String?.none)
                             ForEach(form.categoryChoices) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
@@ -42,6 +43,7 @@
                     }
                     forWhom
                     if !form.isReimbursement { splitMode }
+                    if let booking = model.formBooking { bookingSection(booking) }
                     if !form.isNew {
                         history
                         Section {
@@ -61,6 +63,7 @@
                 }
                 .defaultFocus($isTitleFocused, form.isNew)
             }
+            .interactiveDismissDisabled(form.hasChanges)
         }
 
         private var money: some View {
@@ -94,6 +97,14 @@
                 }
                 error(.amount)
                 Toggle(KasseExpenseForm.reimbursementLabel, isOn: $form.isReimbursement)
+                if form.showsBudgetAccount {
+                    Picker(KasseExpenseForm.budgetAccountLabel, selection: $form.budgetAccountId) {
+                        Text(KasseExpenseForm.budgetAccountOpen).tag(String?.none)
+                        ForEach(form.budgetAccountChoices) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
+                    }
+                }
+            } footer: {
+                if form.showsBudgetAccount { Text(KasseExpenseForm.budgetAccountHint) }
             }
         }
 
@@ -190,6 +201,18 @@
                 }
             } footer: {
                 Text(KasseExpenseForm.splitHint)
+            }
+        }
+
+        private func bookingSection(_ booking: KasseBooking) -> some View {
+            Section(KasseExpensesViewModel.bookingTitle) {
+                LabeledContent(KasseExpensesViewModel.bookingAmountLabel) {
+                    Text(verbatim: booking.amountText).monospacedDigit()
+                }
+                LabeledContent(booking.label) { Text(verbatim: booking.value) }
+                Button(
+                    KasseExpensesViewModel.showInRegisterTitle, systemImage: "list.bullet.rectangle",
+                    action: model.showBookingClicked)
             }
         }
 

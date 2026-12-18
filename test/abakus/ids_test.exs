@@ -27,7 +27,7 @@ defmodule Abakus.IdsTest do
     assert Ids.kasse_manual_rate("USD", ~D[2026-11-01]) ==
              "5f7a8230-a877-5aaa-be97-3c43ef7a37b5"
 
-    assert Ids.named(["kasse_reimbursement_account", @category]) ==
+    assert Ids.kasse_reimbursement_account(@category) ==
              "34e1f6f1-ee46-574f-a595-8cf848c263c1"
   end
 

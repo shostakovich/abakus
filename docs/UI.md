@@ -185,8 +185,13 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   share as one types; below it the sum of percentages or amounts ("Summe 100 %.", "Noch 5,00 € offen.", red while
   it is off) and "Wähle, für wen bezahlt wurde.", then Aufteilung (Gleichmäßig, Nach Anteilen, Nach Prozent, Nach
   Beträgen) with the web's hint. A reimbursement reads "Zurückgezahlt von" and "An wen?" with one person ticked,
-  and has no Aufteilung. A new expense is today's, paid by the reader for every active person; the checkmark reads
-  "Anlegen", for a saved one "Speichern", which shows its Verlauf (the web's activity entries, newest first, each
+  and has no Aufteilung; for the budget owner, while the budget link is on, one they pay or receive adds "Konto im
+  Budget" under "Das ist eine Rückzahlung", a picker of the open budget accounts but the shared-expenses account
+  with "Noch offen" first and the web's hint "Das Konto, von dem das Geld ging oder auf das es kam." in the
+  section's footer. A new expense is today's, paid by the reader for every active person; the checkmark reads
+  "Anlegen", for a saved one "Speichern", which shows "Im Budget" for the budget owner once the sync brought its
+  transaction (Betrag, then Kategorie, or Konto for a reimbursement, "Noch offen" without one, then "Im Register
+  ansehen", which closes the sheet and shows the transaction in the shared-expenses account), then its Verlauf (the web's activity entries, newest first, each
   change as old → new with the old one struck through) and ends with "Löschen" as a block of its own, asking the
   web's "Diese Ausgabe wirklich löschen?". Verlauf starts with "Als wiederkehrend einrichten" (repeat), which asks
   how often with Wöchentlich, Monatlich and Jährlich, each with its next date and what the server enters or skips
@@ -317,7 +322,7 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   category's symbol, the title (↻ for a recurring one), who paid for whom and "Dein Saldo" below it, and the
   amount, a foreign expense's original amount and the date at the trailing edge. "+" in the toolbar adds an
   expense and a double click opens one, in a form sheet with the iPhone's fields as label-left rows, "Für wen?" as
-  checkboxes with each weight and share, then Verlauf; the form scrolls between the title and the buttons, and
+  checkboxes with each weight and share, then Im Budget and Verlauf; the form scrolls between the title and the buttons, and
   "Löschen" stands in red on the left of the footer
 - Salden as on the iPhone, the names, bars and balances in aligned columns at most 640 pt wide, each suggested
   reimbursement a line with its amount and "Als erstattet markieren"
@@ -413,7 +418,9 @@ Mac) or a block of its own at the bottom (iOS), and asks once.
   transaction, no file import and no reconciling. A portfolio's cash, which no register shows, is closed and opened
   again in the Depot's settings
 - The Kasse account takes no manual entry anywhere: no "+ Buchung" in its register, never the account of a new
-  transaction or scheduled transaction, no reconciling; transfers into it from other accounts stay
+  transaction or scheduled transaction, no reconciling. On the web transfers into it from other accounts stay and
+  become reimbursements; the apps offer no transfer with it ("Umbuchung mit Konto:" leaves it out, and one typed is
+  refused with "Eine Umbuchung mit „Gemeinsam“ ist eine Rückzahlung."), as a reimbursement is entered in the Kasse
 - Scheduled transactions sit above the register's transactions as "Geplant · 3", collapsed, for the account or for
   Alle Konten, only while something is planned; Ansicht › "Geplante Buchungen" shows the empty list ("Keine geplanten
   Buchungen" · "Wiederkehrende und künftige Buchungen erscheinen hier.") with "+ Geplante Buchung". A row reads like a

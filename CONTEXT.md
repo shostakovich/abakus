@@ -113,7 +113,8 @@ _Avoid_: Off-budget account, investment account
 The budget account the Kasse's budget link books into (`Account.shared_expenses`): its transactions are what Kasse
 expenses and reimbursements change in the budget owner's Kasse balance, so the UI offers no manual entry, file
 import or reconciling for it, as its balance is the Kasse's; the Ledger still accepts entries, and transfers from
-other registers. No other account is kept by another area: a portfolio's value is no account's (ADR 0020).
+the web's other registers, which become reimbursements, while the apps offer none and the server takes back a
+device's. No other account is kept by another area: a portfolio's value is no account's (ADR 0020).
 _Avoid_: Fed account, synced account, linked account (that is bank sync)
 
 **Reconcile**:
@@ -364,8 +365,9 @@ The budget owner's participant linked to the budget: what each expense changes i
 share, is a linked transaction in the shared-expenses account, so its balance is their Kasse balance; each
 Kasse category maps to a budget category for it. Their bank purchase of an expense they paid stays a purchase in its
 category, which so bears only their share. A reimbursement with them is a transfer between that account and the
-budget account they choose in the reimbursement form; until they choose one, it is a transaction there that still
-needs an account. A transfer they book in the register between that account and a budget account becomes a
+budget account they choose in the reimbursement form, on the web or in the apps, kept as their synced row
+(`kasse_reimbursement_accounts`); until they choose one, it is a transaction there that still needs an account. A
+transfer they book in the register between that account and a budget account becomes a
 reimbursement with the group's other active participant, or the one they pick when there are several; it completes
 an open reimbursement without account of the same amount, dated within the match window, instead. Switching it on
 makes the chosen account the shared-expenses account and books every expense and reimbursement that changes

@@ -156,7 +156,7 @@ import Testing
         var moved = KasseExpenseInput(try #require(store.kasse.expense(Self.laterRent)))
         moved.date = date("2026-08-09")
         #expect(
-            throws: KasseExpenseError.on(.expense, "Für diesen Termin gibt es schon eine Ausgabe dieser Wiederholung.")
+            throws: KasseExpenseError.on(.date, "Für diesen Termin gibt es schon eine Ausgabe dieser Wiederholung.")
         ) { try store.perform(.saveExpense(moved)) }
         #expect(store.kasse.expense(Self.laterRent)?.date == date("2026-09-09"))
 

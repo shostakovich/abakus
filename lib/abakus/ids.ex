@@ -50,6 +50,10 @@ defmodule Abakus.Ids do
   def kasse_manual_rate(currency, %Date{} = date),
     do: named(["kasse_manual_rate", currency, date])
 
+  @doc "The budget owner's row of a reimbursement's budget account."
+  def kasse_reimbursement_account(expense_id),
+    do: named(["kasse_reimbursement_account", expense_id])
+
   @doc """
   Puts the id named after a new row's category and month on its changeset, by `name` (such as `assignment/2`), once
   both are known.

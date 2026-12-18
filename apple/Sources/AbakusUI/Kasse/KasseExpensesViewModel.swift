@@ -66,6 +66,16 @@ public struct KasseChoice: Identifiable, Hashable, Sendable {
     public var name: String
 }
 
+/// "Im Budget": the budget owner's transaction of a saved expense, which the Kasse leads.
+public struct KasseBooking: Hashable, Sendable {
+    public var transactionId: String
+    public var amountText: String
+    /// "Kategorie", or "Konto" for a reimbursement.
+    public var label: String
+    /// The budget category, or the account of a reimbursement's transfer; "Noch offen" without one.
+    public var value: String
+}
+
 enum KasseDeleteChoice: Hashable, Sendable {
     case cancel, delete
 }
@@ -99,6 +109,9 @@ public final class KasseExpensesViewModel {
     nonisolated public static let deleteDetail =
         "Sie verschwindet aus Liste und Salden; im Aktivitätsprotokoll bleibt sie sichtbar."
     nonisolated public static let makeRecurringTitle = "Als wiederkehrend einrichten"
+    nonisolated public static let bookingTitle = "Im Budget"
+    nonisolated public static let bookingAmountLabel = "Betrag"
+    nonisolated public static let showInRegisterTitle = "Im Register ansehen"
     nonisolated public static let recurringNote =
         "Diese Ausgabe wird automatisch wiederholt. Verwalten lässt sie sich unter Einstellungen › "
         + "Wiederkehrende Ausgaben."
@@ -109,7 +122,11 @@ public final class KasseExpensesViewModel {
     public var categoryId: String?
     public var personId: String?
     /// The expense being added or changed.
-    public private(set) var form: KasseExpenseForm?
+    public private(set) var form: KasseExpenseForm? {
+        didSet { if let form, form !== oldValue { offerBudgetAccounts(in: form) } }
+    }
+    /// Opens the register at a transaction.
+    @ObservationIgnored public var onShowTransaction: (String) -> Void = { _ in }
 
     public init(store: BudgetStore, dialogs: DialogStack = DialogStack()) {
         self.store = store
@@ -152,7 +169,9 @@ public final class KasseExpensesViewModel {
     public func formConfirmed() {
         guard let form else { return }
         do {
-            try store.perform(.saveExpense(form.input(over: kasse.expense(form.expenseId)).get()))
+            try store.perform(
+                .saveExpense(
+                    form.input(over: kasse.expense(form.expenseId)).get(), budgetAccount: form.budgetAccountChoice))
             self.form = nil
         } catch {
             refused(error, in: form)
@@ -199,7 +218,7 @@ public final class KasseExpensesViewModel {
         dialogs.ask(Self.recurringDialog(expense, previews: previews)) { [weak self] answer in
             guard let self, case .frequency(let frequency) = answer.choice, self.form === form else { return }
             do {
-                try store.perform(.saveExpense(input))
+                try store.perform(.saveExpense(input, budgetAccount: form.budgetAccountChoice))
                 try store.perform(.makeRecurring(expenseId: expense.id, ruleId: EntityID.createUID(), frequency))
                 self.form = nil
             } catch {
@@ -254,6 +273,56 @@ public final class KasseExpensesViewModel {
         case 1: "\(atLeast)1 bereits als Ausgabe vorhandener Termin wird übersprungen"
         default: "\(atLeast)\(preview.existing) bereits als Ausgabe vorhandene Termine werden übersprungen"
         }
+    }
+
+    /// For the budget owner while the budget link is on: the open budget accounts but the shared-expenses account,
+    /// and the one booked so far, also when it was closed since.
+    private func offerBudgetAccounts(in form: KasseExpenseForm) {
+        let budget = store.budget
+        guard store.identity?.ownsBudget == true, let reader, budget.accounts.contains(where: \.sharedExpenses)
+        else { return }
+        let booked: String? =
+            switch kasse.budgetAccounts[form.expenseId] {
+            case .account(let id): id
+            case .open: nil
+            case nil: linkedTransaction(of: form.expenseId).flatMap(budget.transferAccountId(of:))
+            }
+        var accounts = budget.accounts(in: .budgetAccounts).filter { !$0.sharedExpenses }
+        if let booked, !accounts.contains(where: { $0.id == booked }), let account = budget.account(withId: booked) {
+            accounts.append(account)
+        }
+        form.offerBudgetAccounts(
+            accounts.map { KasseChoice(id: $0.id, name: $0.name) }, to: reader, booked: booked)
+    }
+
+    private func linkedTransaction(of expenseId: String) -> Transaction? {
+        store.budget.transactions.first { $0.kasseExpenseId == expenseId }
+    }
+
+    /// "Im Budget" of the saved expense the form shows, once the sync brought its transaction.
+    public var formBooking: KasseBooking? {
+        guard let form, !form.isNew, let expense = kasse.expense(form.expenseId),
+            let transaction = linkedTransaction(of: expense.id)
+        else { return nil }
+        let budget = store.budget
+        let value: String
+        if expense.isReimbursement {
+            value =
+                budget.transferAccountId(of: transaction).flatMap(budget.account(withId:))?.name
+                ?? KasseExpenseForm.budgetAccountOpen
+        } else {
+            value = transaction.categoryId.flatMap(budget.category(withId:))?.name ?? "Nicht kategorisiert"
+        }
+        return KasseBooking(
+            transactionId: transaction.id, amountText: BudgetFormatter().currency(transaction.amount),
+            label: expense.isReimbursement ? "Konto" : "Kategorie", value: value)
+    }
+
+    /// "Im Register ansehen" closes the form and shows the transaction.
+    public func showBookingClicked() {
+        guard let booking = formBooking else { return }
+        form = nil
+        onShowTransaction(booking.transactionId)
     }
 
     public func deleteClicked() {

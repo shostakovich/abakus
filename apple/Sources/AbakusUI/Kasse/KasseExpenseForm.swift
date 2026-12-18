@@ -53,6 +53,9 @@ public final class KasseExpenseForm: Identifiable {
     nonisolated public static let ratePrompt = "automatisch"
     nonisolated public static let loadRateTitle = "EZB-Kurs laden"
     nonisolated public static let euroAmountLabel = "Umgerechnet in Euro"
+    nonisolated public static let budgetAccountLabel = "Konto im Budget"
+    nonisolated public static let budgetAccountOpen = "Noch offen"
+    nonisolated public static let budgetAccountHint = "Das Konto, von dem das Geld ging oder auf das es kam."
     /// The currencies the form offers, as on the web; another code is typed as "Andere …", tagged "".
     nonisolated public static let commonCurrencies = [
         "EUR", "USD", "GBP", "CHF", "DKK", "SEK", "NOK", "PLN", "CZK", "HUF", "TRY", "JPY", "CAD", "AUD",
@@ -76,7 +79,10 @@ public final class KasseExpenseForm: Identifiable {
         }
     }
     public var date: DateWithoutTime {
-        didSet { if date != oldValue && rateSource != .manual { lookUpRate() } }
+        didSet {
+            errors[.date] = nil
+            if date != oldValue && rateSource != .manual { lookUpRate() }
+        }
     }
     public var categoryId: String? {
         didSet {
@@ -127,6 +133,12 @@ public final class KasseExpenseForm: Identifiable {
     }
     public let categoryChoices: [KasseChoice]
     public let payerChoices: [KasseChoice]
+    /// The account the budget owner books a reimbursement against; nil while it is open.
+    public var budgetAccountId: String?
+    /// The accounts the budget owner can choose, none for anybody else or while the budget link is off.
+    public private(set) var budgetAccountChoices: [KasseChoice] = []
+    private var budgetOwner: String?
+    private var openedBudgetAccountId: String?
     public internal(set) var errors: [KasseExpenseField: String] = [:]
     private var rows: [Row] { didSet { errors[.parts] = nil } }
     private let suggestions: KasseSuggestions
@@ -138,6 +150,7 @@ public final class KasseExpenseForm: Identifiable {
     private let blank: KasseExpenseInput
     /// What a saved expense's form held when it opened, so a save overlays only what was changed here.
     private var opened: Entries?
+    private var initial: Entries?
     private let formatter = BudgetFormatter()
 
     private struct Row: Hashable {
@@ -185,6 +198,7 @@ public final class KasseExpenseForm: Identifiable {
         self.rates = rates
         saved = nil
         blank = KasseExpenseInput(id: id, date: today, paidById: payer)
+        initial = entries
     }
 
     /// `Form.new_reimbursement/2`: the suggested reimbursement paid back today, to its one recipient.
@@ -217,6 +231,7 @@ public final class KasseExpenseForm: Identifiable {
         self.rates = rates
         saved = nil
         blank = KasseExpenseInput(id: id, date: today, paidById: reimbursement.fromId)
+        initial = entries
     }
 
     init(editing expense: KasseExpense, kasse: Kasse, rates: @escaping KasseRateLookup) {
@@ -257,6 +272,7 @@ public final class KasseExpenseForm: Identifiable {
         )
         blank = KasseExpenseInput(expense)
         opened = entries
+        initial = entries
     }
 
     private var entries: Entries {
@@ -265,6 +281,29 @@ public final class KasseExpenseForm: Identifiable {
             currencyCode: currencyCode, amountText: amountText, rateText: rateText, isReimbursement: isReimbursement,
             splitMode: splitMode, rows: rows)
     }
+
+    /// `BudgetLink.reimbursement_accounts/1` and the account booked so far, for the budget owner `reader`.
+    func offerBudgetAccounts(_ choices: [KasseChoice], to reader: String, booked: String?) {
+        budgetAccountChoices = choices
+        budgetOwner = reader
+        budgetAccountId = booked
+        openedBudgetAccountId = booked
+    }
+
+    /// "Konto im Budget" shows for a reimbursement the budget owner pays or receives.
+    public var showsBudgetAccount: Bool {
+        guard let budgetOwner, isReimbursement, !budgetAccountChoices.isEmpty else { return false }
+        return paidById == budgetOwner || selectedRows.contains { $0.id == budgetOwner }
+    }
+
+    /// What the save writes of the budget account: nil unless it shows and was changed here.
+    var budgetAccountChoice: KasseBudgetAccount? {
+        guard showsBudgetAccount, budgetAccountId != openedBudgetAccountId else { return nil }
+        return budgetAccountId.map(KasseBudgetAccount.account) ?? .open
+    }
+
+    /// Something was entered here, so a swipe does not close the sheet.
+    public var hasChanges: Bool { entries != initial || budgetAccountId != openedBudgetAccountId }
 
     public var sheetTitle: String { isNew ? Self.newTitle : Self.editTitle }
 
