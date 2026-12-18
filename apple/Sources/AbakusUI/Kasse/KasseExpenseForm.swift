@@ -19,10 +19,14 @@ public struct KasseSplitSum: Hashable, Sendable {
     public var isError: Bool
 }
 
+/// Looks up the rate of a currency on a day from the rates the device holds (`Kasse.rate(of:on:today:ecb:)`).
+public typealias KasseRateLookup = @MainActor (String, DateWithoutTime) -> KasseRate?
+
 /// The web's expense form (`Abakus.Kasse.Expenses.Form`): title, date, category (suggested from earlier expenses),
-/// who paid, the amount in euros, whether it is a reimbursement, the note, and for whom with the four split modes,
-/// each person's weight and share and the sum as one types. Each edit follows what it implies, as on the web. A
-/// saved expense in another currency keeps its money and shows it read-only.
+/// who paid, the currency, the amount with a foreign one's rate and its value in euros, whether it is a
+/// reimbursement, the note, and for whom with the four split modes, each person's weight and share and the sum as one
+/// types. Each edit follows what it implies, as on the web: a new currency or date looks its rate up, a typed rate is
+/// manual.
 @MainActor
 @Observable
 public final class KasseExpenseForm: Identifiable {
@@ -42,8 +46,25 @@ public final class KasseExpenseForm: Identifiable {
     nonisolated public static let selectAllTitle = "Alle auswählen"
     nonisolated public static let selectNoneTitle = "Keine auswählen"
     nonisolated public static let historyTitle = "Verlauf"
-    nonisolated public static let moneyHint =
-        "Betrag und Aufteilung dieser Ausgabe lassen sich bisher nur im Web ändern."
+    nonisolated public static let currencyLabel = "Währung"
+    nonisolated public static let otherCurrencyTitle = "Andere …"
+    nonisolated public static let otherCurrencyPrompt = "ISO-Code, z. B. THB"
+    nonisolated public static let rateLabel = "Wechselkurs"
+    nonisolated public static let ratePrompt = "automatisch"
+    nonisolated public static let loadRateTitle = "EZB-Kurs laden"
+    nonisolated public static let euroAmountLabel = "Umgerechnet in Euro"
+    /// The currencies the form offers, as on the web; another code is typed as "Andere …", tagged "".
+    nonisolated public static let commonCurrencies = [
+        "EUR", "USD", "GBP", "CHF", "DKK", "SEK", "NOK", "PLN", "CZK", "HUF", "TRY", "JPY", "CAD", "AUD",
+    ]
+
+    nonisolated public static func currencyTitle(_ code: String) -> String {
+        switch code {
+        case "EUR": "EUR – Euro"
+        case "": otherCurrencyTitle
+        default: code
+        }
+    }
 
     public let id = UUID()
     public let expenseId: String
@@ -54,7 +75,9 @@ public final class KasseExpenseForm: Identifiable {
             if title != oldValue { suggestCategory() }
         }
     }
-    public var date: DateWithoutTime
+    public var date: DateWithoutTime {
+        didSet { if date != oldValue && rateSource != .manual { lookUpRate() } }
+    }
     public var categoryId: String? {
         didSet {
             errors[.category] = nil
@@ -64,6 +87,25 @@ public final class KasseExpenseForm: Identifiable {
     /// The category was suggested, not chosen.
     public private(set) var isCategorySuggested = false
     public var paidById: String? { didSet { errors[.paidBy] = nil } }
+    /// One of `commonCurrencies`, or "" for the code typed as `currencyOther`.
+    public var currency: String {
+        didSet { currencyChanged(from: Self.code(oldValue, currencyOther)) }
+    }
+    public var currencyOther: String {
+        didSet { currencyChanged(from: Self.code(currency, oldValue)) }
+    }
+    /// A foreign currency's rate as typed: units per 1 €.
+    public var rateText: String {
+        didSet {
+            errors[.rate] = nil
+            guard !isPuttingRate, rateText != oldValue else { return }
+            rateSource = .manual
+            rateHintText = "Von Hand eingetragener Kurs."
+        }
+    }
+    /// Where the rate came from; a typed one is manual.
+    public private(set) var rateSource: KasseRate.Source?
+    private var rateHintText: String?
     public var amountText: String {
         didSet {
             errors[.amount] = nil
@@ -83,16 +125,14 @@ public final class KasseExpenseForm: Identifiable {
             if splitMode != oldValue { fillDefaults() }
         }
     }
-    /// An expense in euros; one in another currency keeps its money as saved.
-    public let canChangeMoney: Bool
     public let categoryChoices: [KasseChoice]
     public let payerChoices: [KasseChoice]
-    /// The money of an expense whose money stays: "200,00 € (1.200,00 THB) · Bezahlt von Anna", then its split.
-    public let moneySummary: [String]
     public internal(set) var errors: [KasseExpenseField: String] = [:]
     private var rows: [Row] { didSet { errors[.parts] = nil } }
     private let suggestions: KasseSuggestions
+    private let rates: KasseRateLookup
     private var isSuggesting = false
+    private var isPuttingRate = false
     /// The split as saved and the shares it gave, so a preview of the same split shows them.
     private let saved: (inputs: KasseSplitInputs, shares: [String: Decimal])?
     private let blank: KasseExpenseInput
@@ -114,19 +154,24 @@ public final class KasseExpenseForm: Identifiable {
         var categoryId: String?
         var notes: String
         var paidById: String?
+        var currencyCode: String
         var amountText: String
+        var rateText: String
         var isReimbursement: Bool
         var splitMode: KasseSplitMode
         var rows: [Row]
     }
 
-    init(new id: String, kasse: Kasse, payer: String?, today: DateWithoutTime) {
+    init(new id: String, kasse: Kasse, payer: String?, today: DateWithoutTime, rates: @escaping KasseRateLookup) {
         expenseId = id
         isNew = true
         title = ""
         date = today
         categoryId = nil
         paidById = payer
+        currency = "EUR"
+        currencyOther = ""
+        rateText = ""
         amountText = ""
         isReimbursement = false
         notes = ""
@@ -134,17 +179,19 @@ public final class KasseExpenseForm: Identifiable {
         rows = kasse.participants.filter { !$0.isArchived || $0.id == payer }.map {
             Row(id: $0.id, name: $0.name, label: Self.label($0), isSelected: !$0.isArchived)
         }
-        canChangeMoney = true
         categoryChoices = Self.categories(of: kasse, keeping: nil)
         payerChoices = Self.people(of: kasse, keeping: [payer].compactMap(\.self))
-        moneySummary = []
         suggestions = kasse.categorySuggestions
+        self.rates = rates
         saved = nil
         blank = KasseExpenseInput(id: id, date: today, paidById: payer)
     }
 
     /// `Form.new_reimbursement/2`: the suggested reimbursement paid back today, to its one recipient.
-    init(reimbursement id: String, settling reimbursement: KasseReimbursement, kasse: Kasse, today: DateWithoutTime) {
+    init(
+        reimbursement id: String, settling reimbursement: KasseReimbursement, kasse: Kasse, today: DateWithoutTime,
+        rates: @escaping KasseRateLookup
+    ) {
         let people = [reimbursement.fromId, reimbursement.toId]
         expenseId = id
         isNew = true
@@ -152,6 +199,9 @@ public final class KasseExpenseForm: Identifiable {
         date = today
         categoryId = nil
         paidById = reimbursement.fromId
+        currency = "EUR"
+        currencyOther = ""
+        rateText = ""
         amountText =
             reimbursement.cents > 0
             ? BudgetFormatter().currencyNoSymbol(SyncFormat.amount(cents: reimbursement.cents)) : ""
@@ -161,23 +211,30 @@ public final class KasseExpenseForm: Identifiable {
         rows = kasse.participants.filter { !$0.isArchived || people.contains($0.id) }.map {
             Row(id: $0.id, name: $0.name, label: Self.label($0), isSelected: $0.id == reimbursement.toId)
         }
-        canChangeMoney = true
         categoryChoices = Self.categories(of: kasse, keeping: nil)
         payerChoices = Self.people(of: kasse, keeping: [reimbursement.fromId])
-        moneySummary = []
         suggestions = kasse.categorySuggestions
+        self.rates = rates
         saved = nil
         blank = KasseExpenseInput(id: id, date: today, paidById: reimbursement.fromId)
     }
 
-    init(editing expense: KasseExpense, kasse: Kasse) {
+    init(editing expense: KasseExpense, kasse: Kasse, rates: @escaping KasseRateLookup) {
+        let code = expense.isForeign ? KasseCurrency.normalized(expense.originalCurrency) : "EUR"
         expenseId = expense.id
         isNew = false
         title = expense.title
         date = expense.date
         categoryId = expense.categoryId
         paidById = expense.paidById
-        amountText = BudgetFormatter().currencyNoSymbol(expense.amount)
+        currency = Self.commonCurrencies.contains(code) ? code : ""
+        currencyOther = Self.commonCurrencies.contains(code) ? "" : code
+        rateText = expense.isForeign ? KasseMoney.rateText(expense.fxRate.flatMap(Double.init) ?? 0) : ""
+        rateSource = expense.isForeign ? expense.fxSource.flatMap(KasseRate.Source.init) : nil
+        amountText =
+            expense.isForeign
+            ? BudgetFormatter().amount(minorUnits: expense.originalAmount, currency: code)
+            : BudgetFormatter().currencyNoSymbol(expense.amount)
         isReimbursement = expense.isReimbursement
         notes = expense.notes
         splitMode = expense.splitMode
@@ -187,13 +244,13 @@ public final class KasseExpenseForm: Identifiable {
             .map { person in
                 Row(
                     id: person.id, name: person.name, label: Self.label(person), isSelected: shares[person.id] != nil,
-                    weightText: shares[person.id].map { expense.splitMode.weightText($0.weight) } ?? "")
+                    weightText: shares[person.id].map { expense.splitMode.weightText($0.weight, currency: code) } ?? ""
+                )
             }
-        canChangeMoney = !expense.isForeign
         categoryChoices = Self.categories(of: kasse, keeping: expense.categoryId)
         payerChoices = Self.people(of: kasse, keeping: [expense.paidById].compactMap(\.self))
-        moneySummary = canChangeMoney ? [] : Self.summary(of: expense, in: kasse)
         suggestions = kasse.categorySuggestions
+        self.rates = rates
         saved = (
             KasseSplitInputs(expense),
             Dictionary(expense.shares.map { ($0.participantId, $0.amount) }) { first, _ in first }
@@ -205,7 +262,8 @@ public final class KasseExpenseForm: Identifiable {
     private var entries: Entries {
         Entries(
             title: title, date: date, categoryId: categoryId, notes: notes, paidById: paidById,
-            amountText: amountText, isReimbursement: isReimbursement, splitMode: splitMode, rows: rows)
+            currencyCode: currencyCode, amountText: amountText, rateText: rateText, isReimbursement: isReimbursement,
+            splitMode: splitMode, rows: rows)
     }
 
     public var sheetTitle: String { isNew ? Self.newTitle : Self.editTitle }
@@ -223,13 +281,50 @@ public final class KasseExpenseForm: Identifiable {
     /// Each person's weight shows in every mode but an equal split.
     public var showsWeights: Bool { !isReimbursement && splitMode != .equal }
 
-    /// What the weights are: "Anteile", "%" or "€".
+    /// What the weights are: "Anteile", "%" or the currency's unit.
     public var weightUnit: String {
         switch splitMode {
         case .shares: "Anteile"
         case .percent: "%"
-        case .equal, .amount: "€"
+        case .equal, .amount: unit
         }
+    }
+
+    /// The code chosen or typed as another, in capitals.
+    public var currencyCode: String { Self.code(currency, currencyOther) }
+
+    private static func code(_ chosen: String, _ other: String) -> String {
+        KasseCurrency.normalized(chosen.isEmpty ? other : chosen)
+    }
+
+    /// Another currency than euros: the amount is in it and converts at the rate.
+    public var isForeign: Bool { !KasseCurrency.isEuro(currencyCode) }
+
+    /// "€", or a foreign currency's code.
+    public var unit: String { isForeign ? currencyCode : "€" }
+
+    public var showsCurrencyOther: Bool { currency.isEmpty }
+
+    /// "EZB-Kurs vom 01.11.2026.", or what to do without one.
+    public var rateHint: String {
+        if let rateHintText { return rateHintText }
+        switch rateSource {
+        case .manual: return "Von Hand eingetragener Kurs."
+        case .ecb: return "EZB-Kurs."
+        case .fixed, nil: return "Leer lassen für den EZB-Kurs."
+        }
+    }
+
+    /// "EZB-Kurs laden" while the rate is none or not the ECB's.
+    public var showsLoadRate: Bool { isForeign && rateSource != .ecb }
+
+    /// The amount converted at the rate, "31,48 €", or "–" while it does not read.
+    public var euroAmountText: String {
+        euroCents.map { formatter.currency(SyncFormat.amount(cents: $0)) } ?? "–"
+    }
+
+    public func loadRateClicked() {
+        lookUpRate()
     }
 
     public var people: [KasseFormPerson] {
@@ -286,28 +381,68 @@ public final class KasseExpenseForm: Identifiable {
         if changed(\.categoryId) { input.categoryId = categoryId }
         if changed(\.notes) { input.notes = notes }
         let changesMoney =
-            changed(\.paidById) || changed(\.amountText) || changed(\.isReimbursement) || changed(\.splitMode)
-            || changed(\.rows)
-        guard canChangeMoney && changesMoney else { return .success(input) }
+            changed(\.paidById) || changed(\.currencyCode) || changed(\.amountText) || changed(\.rateText)
+            || changed(\.isReimbursement) || changed(\.splitMode) || changed(\.rows)
+        guard changesMoney else { return .success(input) }
+        let code = currencyCode
         var messages: [KasseExpenseField: String] = [:]
-        let amount = KasseMoney.parse(amountText)
+        if code.isEmpty {
+            messages[.currency] = "Bitte eine Währung angeben."
+        } else if !KasseCurrency.isValid(code) {
+            messages[.currency] = "Ungültige Währung „\(code)“ – bitte einen dreistelligen ISO-Code wie USD angeben."
+        }
+        let amount = KasseMoney.parse(amountText, decimals: KasseCurrency.decimals(code))
         if case .failure(let failure) = amount { messages[.amount] = failure.message }
-        if case .success(let cents) = amount, cents <= 0 { messages[.amount] = "Der Betrag muss größer als 0 sein." }
+        if case .success(let minor) = amount, minor <= 0 { messages[.amount] = "Der Betrag muss größer als 0 sein." }
+        let typedRate = isForeign && !rateText.trimmingCharacters(in: .whitespaces).isEmpty
+        let rate = typedRate ? KasseMoney.parseRate(rateText) : nil
+        if case .failure(let failure) = rate { messages[.rate] = failure.message }
         let parts = enteredParts
         if case .failure(let failure) = parts { messages[.parts] = failure.message }
-        guard messages.isEmpty, case .success(let cents) = amount, case .success(let parts) = parts else {
+        guard messages.isEmpty, case .success(let minor) = amount, case .success(let parts) = parts else {
             return .failure(KasseExpenseError(messages: messages))
         }
         input.paidById = paidById
         input.isReimbursement = isReimbursement
-        input.amount = SyncFormat.amount(cents: cents)
-        input.originalAmount = nil
-        input.originalCurrency = "EUR"
-        input.fxRate = nil
-        input.fxSource = nil
         input.splitMode = mode
         input.parts = parts
+        guard isForeign else {
+            input.amount = SyncFormat.amount(cents: minor)
+            input.originalAmount = nil
+            input.originalCurrency = "EUR"
+            input.fxRate = nil
+            input.fxSource = nil
+            return .success(input)
+        }
+        guard let resolved = resolvedRate(typed: try? rate?.get(), on: input.date, over: current) else {
+            return .failure(
+                .on(
+                    .rate,
+                    "Für \(code) ist am \(formatter.dateLong(input.date)) kein Wechselkurs verfügbar. "
+                        + "Kurs bitte von Hand eintragen."))
+        }
+        input.amount = SyncFormat.amount(cents: euroCents ?? 0)
+        input.originalAmount = minor
+        input.originalCurrency = code
+        input.fxRate = KasseMoney.decimalText(resolved.rate)
+        input.fxSource = resolved.source.rawValue
         return .success(input)
+    }
+
+    /// `Expenses.resolve_rate/5`: a typed rate that is not the ECB's is manual, an ECB rate stays as saved, any other
+    /// is the rate of the day, put into the form.
+    private func resolvedRate(typed: Double?, on day: DateWithoutTime, over current: KasseExpense?)
+        -> (rate: Double, source: KasseRate.Source)?
+    {
+        if let typed, rateSource != .ecb { return (typed, .manual) }
+        if let typed, let current, current.fxSource == KasseRate.Source.ecb.rawValue,
+            current.originalCurrency == currencyCode, current.date == day, current.fxRate.flatMap(Double.init) == typed
+        {
+            return (typed, .ecb)
+        }
+        let found = rates(currencyCode, day)
+        putRate(found)
+        return found.map { ($0.rate, $0.source) }
     }
 
     /// A reimbursement splits equally.
@@ -331,7 +466,7 @@ public final class KasseExpenseForm: Identifiable {
         }
         var parts: [KasseSplitPart] = []
         for row in selected {
-            switch mode.weight(from: Self.weightOrDefault(mode, row.weightText)) {
+            switch mode.weight(from: Self.weightOrDefault(mode, row.weightText), currency: weightCurrency) {
             case .success(let weight) where weight < 0:
                 return .failure(.init(message: "\(row.name): Negative Werte sind nicht erlaubt."))
             case .success(let weight):
@@ -347,12 +482,14 @@ public final class KasseExpenseForm: Identifiable {
     /// `Form.preview/1`: the shares of the amount as entered, ties by the expense's id or as saved while the split
     /// is, and the sum of percentages or amounts.
     private var preview: (shares: [String: Decimal], sum: KasseSplitSum?) {
-        guard case .success(let total) = KasseMoney.parse(amountText), total > 0 else { return ([:], nil) }
+        guard let total = euroCents, total > 0 else { return ([:], nil) }
         let selected = selectedRows.sorted { $0.id < $1.id }
         guard !selected.isEmpty else { return ([:], nil) }
         let mode = mode
+        let currency = weightCurrency
         let weights = selected.compactMap { row in
-            mode == .equal ? 1 : try? mode.weight(from: Self.weightOrDefault(mode, row.weightText)).get()
+            mode == .equal
+                ? 1 : try? mode.weight(from: Self.weightOrDefault(mode, row.weightText), currency: currency).get()
         }
         guard weights.count == selected.count, weights.allSatisfy({ $0 >= 0 }) else {
             return ([:], KasseSplitSum(text: "Bitte nur gültige Zahlen eingeben.", isError: true))
@@ -360,17 +497,22 @@ public final class KasseExpenseForm: Identifiable {
         let ids = selected.map(\.id)
         let inputs = KasseSplitInputs(
             mode: mode, cents: total, weights: Dictionary(uniqueKeysWithValues: zip(ids, weights)))
-        let sum = Self.sum(mode, weights: weights, total: total)
+        let sum = Self.sum(mode, weights: weights, total: isForeign ? originalMinor ?? 0 : total, currency: currency)
         guard sum?.isError != true, weights.reduce(0, +) > 0 else { return ([:], sum) }
         if let saved, saved.inputs == inputs { return (saved.shares, sum) }
         let cents = KasseSplit.allocate(total, weights: weights, rotation: KasseSplit.rotation(of: expenseId))
         return (Dictionary(uniqueKeysWithValues: zip(ids, cents.map { SyncFormat.amount(cents: $0) })), sum)
     }
 
-    private static func sum(_ mode: KasseSplitMode, weights: [Int], total: Int) -> KasseSplitSum? {
+    /// `total` is in minor units of `currency`, as the amounts of an `amount` split are.
+    private static func sum(_ mode: KasseSplitMode, weights: [Int], total: Int, currency: String) -> KasseSplitSum? {
         let sum = weights.reduce(0, +)
         let formatter = BudgetFormatter()
-        func euros(_ cents: Int) -> String { formatter.currency(SyncFormat.amount(cents: cents)) }
+        func euros(_ minor: Int) -> String {
+            KasseCurrency.isEuro(currency)
+                ? formatter.currency(SyncFormat.amount(cents: minor))
+                : formatter.money(minorUnits: minor, currency: currency)
+        }
         switch mode {
         case .percent:
             let missing = 10_000 - sum
@@ -395,6 +537,57 @@ public final class KasseExpenseForm: Identifiable {
         return mode == .shares ? "1" : "0"
     }
 
+    /// The currency the amount and an `amount` split's weights are in.
+    private var weightCurrency: String { isForeign ? currencyCode : "EUR" }
+
+    /// The amount as typed, in minor units of its currency.
+    private var originalMinor: Int? {
+        try? KasseMoney.parse(amountText, decimals: KasseCurrency.decimals(weightCurrency)).get()
+    }
+
+    /// `Form.eur_total/2`: the amount in euro cents, a foreign one at the rate as typed.
+    private var euroCents: Int? {
+        guard let minor = originalMinor else { return nil }
+        guard isForeign else { return minor }
+        guard case .success(let rate) = KasseMoney.parseRate(rateText) else { return nil }
+        return try? KasseCurrency.euroCents(minor: minor, currency: currencyCode, rate: rate).get()
+    }
+
+    /// `Form.follow_rate/2` and `rate_lookup?/1`: a new currency drops the rate and looks its own up.
+    private func currencyChanged(from old: String) {
+        errors[.currency] = nil
+        errors[.rate] = nil
+        guard currencyCode != old else { return }
+        setRate("", source: nil, hint: nil)
+        lookUpRate()
+    }
+
+    private func lookUpRate() {
+        let code = currencyCode
+        guard KasseCurrency.isValid(code), code != "EUR" else { return }
+        putRate(rates(code, date))
+    }
+
+    /// `Form.put_rate/2`.
+    private func putRate(_ found: KasseRate?) {
+        guard let found else {
+            setRate("", source: nil, hint: "Kein Kurs verfügbar. Kurs bitte von Hand eintragen.")
+            return
+        }
+        let kind = found.source == .manual ? "Manueller Kurs" : "EZB-Kurs"
+        setRate(
+            KasseMoney.rateText(found.rate), source: found.source,
+            hint: "\(kind) vom \(formatter.dateLong(found.date)).")
+    }
+
+    private func setRate(_ text: String, source: KasseRate.Source?, hint: String?) {
+        isPuttingRate = true
+        rateText = text
+        isPuttingRate = false
+        rateSource = source
+        rateHintText = hint
+    }
+
     /// Even weights for the selected people: one share each, an even 100 %, or the amount in even parts.
     private func fillDefaults() {
         let selected = selectedRows.map(\.id).sorted()
@@ -406,8 +599,10 @@ public final class KasseExpenseForm: Identifiable {
         case .percent:
             weights = KasseSplit.allocate(10_000, weights: ones, rotation: 0).map(KasseMoney.percentText)
         case .amount:
-            if case .success(let total) = KasseMoney.parse(amountText), total > 0 {
-                weights = KasseSplit.allocate(total, weights: ones, rotation: 0).map { mode.weightText($0) }
+            if let total = originalMinor, total > 0 {
+                weights = KasseSplit.allocate(total, weights: ones, rotation: 0).map {
+                    mode.weightText($0, currency: weightCurrency)
+                }
             } else {
                 weights = ones.map { _ in "" }
             }
@@ -450,22 +645,6 @@ public final class KasseExpenseForm: Identifiable {
     private static func people(of kasse: Kasse, keeping current: [String]) -> [KasseChoice] {
         kasse.participants.filter { !$0.isArchived || current.contains($0.id) }
             .map { KasseChoice(id: $0.id, name: label($0)) }
-    }
-
-    private static func summary(of expense: KasseExpense, in kasse: Kasse) -> [String] {
-        let formatter = BudgetFormatter()
-        let name = { (id: String?) in id.flatMap { kasse.participant($0)?.name } ?? "" }
-        var amount = formatter.currency(expense.amount)
-        if expense.isForeign {
-            amount += " (\(formatter.money(minorUnits: expense.originalAmount, currency: expense.originalCurrency)))"
-        }
-        let payer = expense.isReimbursement ? "Zurückgezahlt von" : "Bezahlt von"
-        let split = expense.shares.map { "\(name($0.participantId)) \(formatter.currency($0.amount))" }
-            .joined(separator: ", ")
-        return [
-            "\(amount) · \(payer) \(name(expense.paidById))",
-            expense.isReimbursement ? "An \(split)" : "\(expense.splitMode.label): \(split)",
-        ]
     }
 }
 

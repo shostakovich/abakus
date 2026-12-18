@@ -105,6 +105,18 @@ defmodule Abakus.ExchangeRates do
     end)
   end
 
+  @doc "The ECB rates of the currencies after `date`, as `{currency, date, rate}`."
+  def list_rates_after(currencies, date) do
+    Enum.flat_map(currencies, fn currency ->
+      Repo.all(
+        from r in ecb(),
+          where: r.currency == ^currency and r.date > ^date,
+          order_by: r.date,
+          select: {r.currency, r.date, r.rate}
+      )
+    end)
+  end
+
   @doc "The latest ECB rate of `currency` with its date, nil without any."
   def latest(currency) do
     Repo.one(
@@ -170,8 +182,21 @@ defmodule Abakus.ExchangeRates do
 
   @doc "The currencies that have an ECB rate."
   @spec list_currencies() :: [String.t()]
-  def list_currencies,
-    do: Repo.all(from r in ecb(), distinct: true, select: r.currency, order_by: r.currency)
+  def list_currencies, do: currencies_after("")
+
+  # One seek of the index per currency, instead of reading every rate.
+  defp currencies_after(last) do
+    next =
+      Repo.one(
+        from r in ecb(),
+          where: r.currency > ^last,
+          order_by: r.currency,
+          limit: 1,
+          select: r.currency
+      )
+
+    if next, do: [next | currencies_after(next)], else: []
+  end
 
   defp ecb, do: from(r in ExchangeRate, where: r.source == :ecb)
 

@@ -116,6 +116,64 @@ defmodule Abakus.ExchangeRatesTest do
            ]
   end
 
+  test "the currencies and their rates after a date are read by seeks of the index" do
+    ExchangeRates.store([
+      rate("USD", ~D[2026-10-01], "1.1"),
+      rate("USD", ~D[2026-10-05], "1.5"),
+      rate("JPY", ~D[2026-10-05], "160"),
+      rate("CHF", ~D[2026-10-05], "0.9")
+    ])
+
+    {rates, plans} =
+      query_plans(fn ->
+        ExchangeRates.list_rates_after(ExchangeRates.list_currencies(), ~D[2026-10-01])
+      end)
+
+    assert Enum.sort(rates) == [
+             rate("CHF", ~D[2026-10-05], "0.9"),
+             rate("JPY", ~D[2026-10-05], "160"),
+             rate("USD", ~D[2026-10-05], "1.5")
+           ]
+
+    assert plans != []
+    for plan <- plans, do: assert(plan =~ "SEARCH" and plan =~ "INDEX", plan)
+  end
+
+  defp query_plans(fun) do
+    handler = make_ref()
+    test = self()
+
+    :telemetry.attach(
+      handler,
+      [:abakus, :repo, :query],
+      fn _event, _measures, meta, _config ->
+        if meta.source == "exchange_rates", do: send(test, {handler, meta.query, meta.params})
+      end,
+      nil
+    )
+
+    result = fun.()
+    :telemetry.detach(handler)
+
+    plans =
+      for {query, params} <- receive_all(handler) do
+        ("EXPLAIN QUERY PLAN " <> query)
+        |> Repo.query!(params)
+        |> Map.fetch!(:rows)
+        |> Enum.map_join("; ", &List.last/1)
+      end
+
+    {result, plans}
+  end
+
+  defp receive_all(handler) do
+    receive do
+      {^handler, query, params} -> [{query, params} | receive_all(handler)]
+    after
+      0 -> []
+    end
+  end
+
   test "without rates there is no last date" do
     assert ExchangeRates.last_date() == nil
   end

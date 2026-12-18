@@ -12,6 +12,9 @@ public enum KasseCommand: Hashable, Sendable {
     /// A new expense, or a live one changed.
     case saveExpense(KasseExpenseInput)
     case deleteExpense(id: String)
+    /// A manual rate from a day on, replacing one of that day; nil for a rate that did not read.
+    case putManualRate(currency: String, date: DateWithoutTime, rate: Double?)
+    case deleteManualRate(currency: String, date: DateWithoutTime)
 }
 
 @MainActor
@@ -20,6 +23,8 @@ public final class BudgetStore: BudgetStoring {
     public private(set) var budget: Budget
     /// Beside the budget, from the same database and saved with it.
     public private(set) var kasse: Kasse
+    /// The ECB rates the Kasse converts with, which arrive beside the messages.
+    public private(set) var ecbRates: KasseECBRates
     /// Who the signed-in device is; nil before a token answer named it, as for a store without sync.
     public private(set) var identity: SyncIdentity?
     public private(set) var saveFailures = 0
@@ -34,11 +39,14 @@ public final class BudgetStore: BudgetStoring {
     @ObservationIgnored private var awaitsPull = false
 
     public init(
-        budget: Budget, kasse: Kasse = Kasse(), identity: SyncIdentity? = nil, database: BudgetDatabase? = nil,
-        today: @escaping () -> DateWithoutTime = { .today() }, now: @escaping () -> Date = { Date() }
+        budget: Budget, kasse: Kasse = Kasse(), ecbRates: KasseECBRates = KasseECBRates(),
+        identity: SyncIdentity? = nil,
+        database: BudgetDatabase? = nil, today: @escaping () -> DateWithoutTime = { .today() },
+        now: @escaping () -> Date = { Date() }
     ) {
         self.budget = budget
         self.kasse = kasse
+        self.ecbRates = ecbRates
         self.identity = identity
         self.database = database
         self.today = today
@@ -55,8 +63,8 @@ public final class BudgetStore: BudgetStoring {
         let loaded = try database.budget()
         let loadedKasse = try database.kasse()
         let store = BudgetStore(
-            budget: loaded, kasse: loadedKasse, identity: try database.identity, database: database, today: today,
-            now: now)
+            budget: loaded, kasse: loadedKasse, ecbRates: try database.ecbRates(), identity: try database.identity,
+            database: database, today: today, now: now)
         store.savedBudget = loaded
         store.savedKasse = loadedKasse
         store.awaitsPull = true
@@ -106,6 +114,10 @@ public final class BudgetStore: BudgetStoring {
         switch command {
         case .saveExpense(let input): try updated.saveExpense(input, stamp: stamp)
         case .deleteExpense(let id): try updated.deleteExpense(id, stamp: stamp)
+        case .putManualRate(let currency, let date, let rate):
+            try updated.putManualRate(currency: currency, date: date, rate: rate, stamp: stamp)
+        case .deleteManualRate(let currency, let date):
+            try updated.deleteManualRate(currency: currency, date: date, stamp: stamp)
         }
         guard updated != kasse else { return }
         kasse = updated
@@ -136,8 +148,16 @@ public final class BudgetStore: BudgetStoring {
             snapshot, deviceId: deviceId, serverURL: serverURL, identity: identity, settings: settings,
             pending: pending)
         self.identity = identity
+        ecbRates = KasseECBRates()
         try reload(from: database)
         pulled()
+    }
+
+    /// The ECB rates that came with a sync's answer.
+    public func receiveECBRates(_ rates: [String: [String: String]]) throws {
+        guard !rates.isEmpty else { return }
+        try database?.storeECBRates(rates)
+        ecbRates.merge(rates)
     }
 
     /// A fresh snapshot of the server this device is signed in to replaces its rows; unsent changes stay unsent.
@@ -147,6 +167,7 @@ public final class BudgetStore: BudgetStoring {
         try database.adopt(
             snapshot, deviceId: try database.deviceId, serverURL: serverURL, identity: identity,
             settings: try database.localSettings(), pending: try database.outbox())
+        ecbRates = KasseECBRates()
         try reload(from: database)
         pulled()
     }
@@ -164,6 +185,7 @@ public final class BudgetStore: BudgetStoring {
         awaitsPull = false
         budget = Self.emptyBudget
         kasse = Kasse()
+        ecbRates = KasseECBRates()
         identity = nil
         hasUnsavedChanges = false
         lastSaveError = nil

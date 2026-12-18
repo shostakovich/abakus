@@ -43,6 +43,59 @@ public enum KasseMoney {
         return whole + "," + String(repeating: "0", count: decimals - fraction.count) + fraction
     }
 
+    /// `Abakus.Money.parse_rate/1`: units of the currency per 1 €; a dot before three digits groups.
+    public static func parseRate(_ text: String) -> Result<Double, KasseSplit.Failure> {
+        let text = withoutSpaces(text.trimmingCharacters(in: .whitespacesAndNewlines))
+        guard let (isNegative, whole, fraction) = splitNumber(text, dotGroupsThousands: true), !isNegative,
+            whole.count <= 12, fraction.count <= 12, let rate = Double(whole + "." + fraction + "0"), rate > 0
+        else {
+            return .failure(
+                KasseSplit.Failure(
+                    message:
+                        "Ungültiger Wechselkurs „\(text)“ – bitte eine Zahl größer als 0 angeben "
+                        + "(Einheiten der Währung pro 1 €)."))
+        }
+        return .success(rate)
+    }
+
+    /// `Abakus.Money.format_rate/1`: the shortest digits that read back as the rate, a decimal comma, no exponent.
+    public static func rateText(_ rate: Double) -> String {
+        guard rate > 0, rate.isFinite else { return "" }
+        return fixed(rate, separator: ",", wholeSuffix: "")
+    }
+
+    /// A rate as it travels, as `Abakus.Sync.Tables.encode/1` writes a float: decimal text without exponent, a whole
+    /// number with ".0" unless it is shorter with an exponent ("1234567.0", "1000000000").
+    public static func decimalText(_ rate: Double) -> String {
+        let (digits, point) = shortestDigits(rate)
+        let text = fixed(rate, separator: ".", wholeSuffix: ".0")
+        let exponential = "\(digits.prefix(1)).\(digits.count > 1 ? String(digits.dropFirst()) : "0")e\(point - 1)"
+        return point >= digits.count && exponential.count < text.count ? String(text.dropLast(2)) : text
+    }
+
+    private static func fixed(_ value: Double, separator: String, wholeSuffix: String) -> String {
+        let (digits, point) = shortestDigits(value)
+        if point <= 0 { return "0" + separator + String(repeating: "0", count: -point) + digits }
+        if point >= digits.count { return digits + String(repeating: "0", count: point - digits.count) + wholeSuffix }
+        return digits.prefix(point) + separator + digits.dropFirst(point)
+    }
+
+    /// The shortest digits that read back as `value`, without leading or trailing zeros, and where the point goes.
+    private static func shortestDigits(_ value: Double) -> (digits: String, point: Int) {
+        let parts = value.magnitude.description.lowercased().split(separator: "e")
+        let exponent = parts.count > 1 ? Int(parts[1]) ?? 0 : 0
+        let mantissa = parts[0].split(separator: ".", omittingEmptySubsequences: false)
+        let whole = String(mantissa[0])
+        var digits = whole + (mantissa.count > 1 ? String(mantissa[1]) : "")
+        var point = whole.count + exponent
+        while digits.count > 1 && digits.hasPrefix("0") {
+            digits.removeFirst()
+            point -= 1
+        }
+        while digits.count > 1 && digits.hasSuffix("0") { digits.removeLast() }
+        return (digits, point)
+    }
+
     private static func withoutSpaces(_ text: String) -> String {
         text.replacingOccurrences(of: " ", with: "").replacingOccurrences(of: "\u{00A0}", with: "")
     }

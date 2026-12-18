@@ -42,17 +42,7 @@ struct KasseExpenseSheet: View {
                     }
                     error(.category)
                 }
-                if form.canChangeMoney {
-                    moneyRows
-                } else {
-                    FormSheetRow("Betrag") {
-                        VStack(alignment: .leading, spacing: 2) {
-                            ForEach(form.moneySummary, id: \.self) { Text(verbatim: $0) }
-                        }
-                    } footnote: {
-                        Text(KasseExpenseForm.moneyHint).formFootnote()
-                    }
-                }
+                moneyRows
                 FormSheetRow(KasseExpenseForm.notesLabel) {
                     TextField(KasseExpenseForm.notesLabel, text: $form.notes, axis: .vertical)
                         .labelsHidden()
@@ -62,7 +52,7 @@ struct KasseExpenseSheet: View {
                     error(.notes)
                 }
             }
-            if form.canChangeMoney { forWhom }
+            forWhom
             if !form.isNew { history }
         }
         .defaultFocus($isTitleFocused, form.isNew)
@@ -79,6 +69,28 @@ struct KasseExpenseSheet: View {
         } footnote: {
             error(.paidBy)
         }
+        FormSheetRow(KasseExpenseForm.currencyLabel) {
+            HStack(spacing: 8) {
+                Picker(KasseExpenseForm.currencyLabel, selection: $form.currency) {
+                    ForEach(KasseExpenseForm.commonCurrencies + [""], id: \.self) {
+                        Text(verbatim: KasseExpenseForm.currencyTitle($0)).tag($0)
+                    }
+                }
+                .labelsHidden()
+                .fixedSize()
+                if form.showsCurrencyOther {
+                    TextField(
+                        KasseExpenseForm.otherCurrencyTitle, text: $form.currencyOther,
+                        prompt: Text(KasseExpenseForm.otherCurrencyPrompt)
+                    )
+                    .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 140)
+                }
+            }
+        } footnote: {
+            error(.currency)
+        }
         FormSheetRow("Betrag") {
             HStack(spacing: 6) {
                 TextField("Betrag", text: $form.amountText, prompt: Text("0,00"))
@@ -86,13 +98,44 @@ struct KasseExpenseSheet: View {
                     .textFieldStyle(.roundedBorder)
                     .multilineTextAlignment(.trailing)
                     .monospacedDigit()
-                Text(verbatim: "€")
+                Text(verbatim: form.unit)
             }
         } footnote: {
             error(.amount)
         }
+        if form.isForeign { rateRows }
         FormSheetRow("") {
             Toggle(KasseExpenseForm.reimbursementLabel, isOn: $form.isReimbursement).toggleStyle(.checkbox)
+        }
+    }
+
+    @ViewBuilder
+    private var rateRows: some View {
+        FormSheetRow(KasseExpenseForm.rateLabel) {
+            HStack(spacing: 6) {
+                Text(verbatim: "1 € =")
+                TextField(
+                    KasseExpenseForm.rateLabel, text: $form.rateText, prompt: Text(KasseExpenseForm.ratePrompt)
+                )
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                Text(verbatim: form.unit)
+            }
+        } footnote: {
+            HStack(alignment: .firstTextBaseline) {
+                Text(form.rateHint).formFootnote()
+                Spacer(minLength: 8)
+                if form.showsLoadRate {
+                    Button(KasseExpenseForm.loadRateTitle, action: form.loadRateClicked).buttonStyle(.link)
+                        .font(.footnote)
+                }
+            }
+            error(.rate)
+        }
+        FormSheetRow(KasseExpenseForm.euroAmountLabel) {
+            Text(verbatim: form.euroAmountText).monospacedDigit().fontWeight(.semibold)
         }
     }
 

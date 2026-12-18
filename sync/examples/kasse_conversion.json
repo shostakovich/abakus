@@ -1,0 +1,443 @@
+{
+  "description": "Exchange rates of the Kasse that every writer reads, looks up and converts with alike: a foreign amount in minor units at a rate (units per 1 €) in euro cents; a typed rate as decimal text and as shown; the rate of a currency on a day from the manual and the ECB rates, on `today`.",
+  "today": "2026-12-18",
+  "conversions": [
+    {
+      "name": "Baht at an ECB rate",
+      "amount": 120000,
+      "currency": "THB",
+      "rate": "38.123",
+      "cents": 3148
+    },
+    {
+      "name": "Dollars at four decimals",
+      "amount": 1999,
+      "currency": "USD",
+      "rate": "1.0856",
+      "cents": 1841
+    },
+    {
+      "name": "Yen have no minor unit",
+      "amount": 4850,
+      "currency": "JPY",
+      "rate": "160.12",
+      "cents": 3029
+    },
+    {
+      "name": "Dinars have three decimals",
+      "amount": 12345,
+      "currency": "KWD",
+      "rate": "0.33405",
+      "cents": 3696
+    },
+    {
+      "name": "Half a cent rounds away from zero",
+      "amount": 3,
+      "currency": "USD",
+      "rate": "2.0",
+      "cents": 2
+    },
+    {
+      "name": "Two and a half cents round up",
+      "amount": 10,
+      "currency": "USD",
+      "rate": "4.0",
+      "cents": 3
+    },
+    {
+      "name": "A rate below one",
+      "amount": 100000,
+      "currency": "HUF",
+      "rate": "0.0025",
+      "cents": 4000000000
+    },
+    {
+      "name": "A yen is a cent",
+      "amount": 1,
+      "currency": "JPY",
+      "rate": "160.12",
+      "cents": 1
+    },
+    {
+      "name": "Too little converts to zero",
+      "amount": 1,
+      "currency": "IDR",
+      "rate": "17000",
+      "cents": 0
+    },
+    {
+      "name": "A manual rate with many digits",
+      "amount": 76543,
+      "currency": "CHF",
+      "rate": "0.93718264",
+      "cents": 81674
+    },
+    {
+      "name": "Too much is refused",
+      "amount": 999999999999999,
+      "currency": "IDR",
+      "rate": "0.0001",
+      "error": "Der Betrag ist zu groß."
+    }
+  ],
+  "rate_texts": [
+    {
+      "text": "1,0856",
+      "rate": "1.0856",
+      "shown": "1,0856"
+    },
+    {
+      "text": "1.0856",
+      "rate": "1.0856",
+      "shown": "1,0856"
+    },
+    {
+      "text": " 38,123 ",
+      "rate": "38.123",
+      "shown": "38,123"
+    },
+    {
+      "text": "1.234,5",
+      "rate": "1234.5",
+      "shown": "1234,5"
+    },
+    {
+      "text": "1.234",
+      "rate": "1234.0",
+      "shown": "1234"
+    },
+    {
+      "text": "0.856",
+      "rate": "0.856",
+      "shown": "0,856"
+    },
+    {
+      "text": "0,00001",
+      "rate": "0.00001",
+      "shown": "0,00001"
+    },
+    {
+      "text": "0,000015",
+      "rate": "0.000015",
+      "shown": "0,000015"
+    },
+    {
+      "text": "160,12",
+      "rate": "160.12",
+      "shown": "160,12"
+    },
+    {
+      "text": "655,957",
+      "rate": "655.957",
+      "shown": "655,957"
+    },
+    {
+      "text": "1000000000",
+      "rate": "1000000000",
+      "shown": "1000000000"
+    },
+    {
+      "text": "1234567",
+      "rate": "1234567.0",
+      "shown": "1234567"
+    },
+    {
+      "text": "1,0",
+      "rate": "1.0",
+      "shown": "1"
+    },
+    {
+      "text": "abc",
+      "error": "Ungültiger Wechselkurs „abc“ – bitte eine Zahl größer als 0 angeben (Einheiten der Währung pro 1 €)."
+    },
+    {
+      "text": "0",
+      "error": "Ungültiger Wechselkurs „0“ – bitte eine Zahl größer als 0 angeben (Einheiten der Währung pro 1 €)."
+    },
+    {
+      "text": "-1,2",
+      "error": "Ungültiger Wechselkurs „-1,2“ – bitte eine Zahl größer als 0 angeben (Einheiten der Währung pro 1 €)."
+    },
+    {
+      "text": "",
+      "error": "Ungültiger Wechselkurs „“ – bitte eine Zahl größer als 0 angeben (Einheiten der Währung pro 1 €)."
+    },
+    {
+      "text": "1e5",
+      "error": "Ungültiger Wechselkurs „1e5“ – bitte eine Zahl größer als 0 angeben (Einheiten der Währung pro 1 €)."
+    },
+    {
+      "text": "1.2.3",
+      "error": "Ungültiger Wechselkurs „1.2.3“ – bitte eine Zahl größer als 0 angeben (Einheiten der Währung pro 1 €)."
+    }
+  ],
+  "lookups": [
+    {
+      "name": "A manual rate wins over the ECB's",
+      "manual": [
+        {
+          "currency": "USD",
+          "date": "2026-11-01",
+          "rate": "1.10"
+        }
+      ],
+      "ecb": [
+        {
+          "currency": "USD",
+          "date": "2026-11-05",
+          "rate": "1.1650"
+        }
+      ],
+      "currency": "USD",
+      "date": "2026-11-05",
+      "rate": {
+        "source": "manual",
+        "date": "2026-11-01",
+        "rate": "1.1"
+      }
+    },
+    {
+      "name": "A manual rate holds from its day on",
+      "manual": [
+        {
+          "currency": "USD",
+          "date": "2026-11-10",
+          "rate": "1.10"
+        }
+      ],
+      "ecb": [
+        {
+          "currency": "USD",
+          "date": "2026-11-05",
+          "rate": "1.1650"
+        }
+      ],
+      "currency": "USD",
+      "date": "2026-11-09",
+      "rate": {
+        "source": "ecb",
+        "date": "2026-11-05",
+        "rate": "1.165"
+      }
+    },
+    {
+      "name": "A manual rate holds however old",
+      "manual": [
+        {
+          "currency": "GBP",
+          "date": "2020-01-01",
+          "rate": "0.85"
+        }
+      ],
+      "ecb": [
+        {
+          "currency": "GBP",
+          "date": "2026-11-30",
+          "rate": "0.87"
+        }
+      ],
+      "currency": "GBP",
+      "date": "2026-12-01",
+      "rate": {
+        "source": "manual",
+        "date": "2020-01-01",
+        "rate": "0.85"
+      }
+    },
+    {
+      "name": "The newest manual rate of its currency",
+      "manual": [
+        {
+          "currency": "USD",
+          "date": "2026-10-01",
+          "rate": "1.05"
+        },
+        {
+          "currency": "USD",
+          "date": "2026-11-01",
+          "rate": "1.10"
+        },
+        {
+          "currency": "CHF",
+          "date": "2026-11-03",
+          "rate": "0.93"
+        }
+      ],
+      "ecb": [],
+      "currency": "USD",
+      "date": "2026-11-05",
+      "rate": {
+        "source": "manual",
+        "date": "2026-11-01",
+        "rate": "1.1"
+      }
+    },
+    {
+      "name": "A deleted manual rate counts no more",
+      "manual": [
+        {
+          "currency": "USD",
+          "date": "2026-11-01",
+          "rate": "1.10",
+          "deleted": true
+        }
+      ],
+      "ecb": [
+        {
+          "currency": "USD",
+          "date": "2026-11-04",
+          "rate": "1.1650"
+        }
+      ],
+      "currency": "USD",
+      "date": "2026-11-05",
+      "rate": {
+        "source": "ecb",
+        "date": "2026-11-04",
+        "rate": "1.165"
+      }
+    },
+    {
+      "name": "The ECB rate of ten days before",
+      "manual": [],
+      "ecb": [
+        {
+          "currency": "THB",
+          "date": "2026-11-01",
+          "rate": "38.123"
+        }
+      ],
+      "currency": "THB",
+      "date": "2026-11-11",
+      "rate": {
+        "source": "ecb",
+        "date": "2026-11-01",
+        "rate": "38.123"
+      }
+    },
+    {
+      "name": "No ECB rate of eleven days before",
+      "manual": [],
+      "ecb": [
+        {
+          "currency": "THB",
+          "date": "2026-11-01",
+          "rate": "38.123"
+        }
+      ],
+      "currency": "THB",
+      "date": "2026-11-12",
+      "rate": null
+    },
+    {
+      "name": "The newest ECB rate on or before the day",
+      "manual": [],
+      "ecb": [
+        {
+          "currency": "USD",
+          "date": "2026-11-02",
+          "rate": "1.16"
+        },
+        {
+          "currency": "USD",
+          "date": "2026-11-03",
+          "rate": "1.17"
+        },
+        {
+          "currency": "USD",
+          "date": "2026-11-06",
+          "rate": "1.18"
+        }
+      ],
+      "currency": "USD",
+      "date": "2026-11-05",
+      "rate": {
+        "source": "ecb",
+        "date": "2026-11-03",
+        "rate": "1.17"
+      }
+    },
+    {
+      "name": "A day after today counts as today",
+      "manual": [
+        {
+          "currency": "USD",
+          "date": "2026-12-20",
+          "rate": "1.2"
+        }
+      ],
+      "ecb": [
+        {
+          "currency": "USD",
+          "date": "2026-12-18",
+          "rate": "1.17"
+        }
+      ],
+      "currency": "USD",
+      "date": "2026-12-24",
+      "rate": {
+        "source": "ecb",
+        "date": "2026-12-18",
+        "rate": "1.17"
+      }
+    },
+    {
+      "name": "A currency code as typed",
+      "manual": [],
+      "ecb": [
+        {
+          "currency": "USD",
+          "date": "2026-11-05",
+          "rate": "1.1650"
+        }
+      ],
+      "currency": "  usd ",
+      "date": "2026-11-05",
+      "rate": {
+        "source": "ecb",
+        "date": "2026-11-05",
+        "rate": "1.165"
+      }
+    },
+    {
+      "name": "Euros are one",
+      "manual": [],
+      "ecb": [],
+      "currency": "EUR",
+      "date": "2026-11-05",
+      "rate": {
+        "source": "fixed",
+        "date": "2026-11-05",
+        "rate": "1.0"
+      }
+    },
+    {
+      "name": "No rate for a code that is none",
+      "manual": [],
+      "ecb": [
+        {
+          "currency": "USD",
+          "date": "2026-11-05",
+          "rate": "1.1650"
+        }
+      ],
+      "currency": "US",
+      "date": "2026-11-05",
+      "rate": null
+    },
+    {
+      "name": "No rate without one",
+      "manual": [],
+      "ecb": [
+        {
+          "currency": "USD",
+          "date": "2026-11-05",
+          "rate": "1.1650"
+        }
+      ],
+      "currency": "THB",
+      "date": "2026-11-05",
+      "rate": null
+    }
+  ]
+}

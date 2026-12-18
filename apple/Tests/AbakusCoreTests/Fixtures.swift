@@ -18,8 +18,10 @@ func withTemporaryDatabase<T>(_ body: (URL) throws -> T) rethrows -> T {
 }
 
 /// What takes a database back to version 4, before the apps held the Kasse.
+let version5Schema = "DROP TABLE ecb_rates; PRAGMA user_version = 5;"
+
 let version4Schema =
-    SyncTable.kasse.map { "DROP TABLE \($0.name);" }.joined()
+    "DROP TABLE ecb_rates;" + SyncTable.kasse.map { "DROP TABLE \($0.name);" }.joined()
         + """
         ALTER TABLE transactions DROP COLUMN kasse_expense_id;
         ALTER TABLE sync_state DROP COLUMN participant_id;

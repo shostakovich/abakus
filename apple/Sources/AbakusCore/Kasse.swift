@@ -12,10 +12,12 @@ public struct Kasse: Hashable, Sendable {
     public internal(set) var activities: [KasseActivity]
     /// Deleted ones stay deleted: nobody brings an expense back.
     public internal(set) var deletedExpenseIds: Set<String>
+    /// Live ones, by currency, the newest first.
+    public internal(set) var manualRates: [KasseManualRate]
 
     public init(
         participants: [KasseParticipant] = [], categories: [KasseCategory] = [], expenses: [KasseExpense] = [],
-        activities: [KasseActivity] = [], deletedExpenseIds: Set<String> = []
+        activities: [KasseActivity] = [], deletedExpenseIds: Set<String> = [], manualRates: [KasseManualRate] = []
     ) {
         self.participants = participants.sorted { ($0.name.lowercased(), $0.id) < ($1.name.lowercased(), $1.id) }
         self.categories = categories.sorted {
@@ -24,6 +26,11 @@ public struct Kasse: Hashable, Sendable {
         self.expenses = expenses.sorted(by: Self.newestFirst)
         self.activities = activities.sorted { $0.id > $1.id }
         self.deletedExpenseIds = deletedExpenseIds
+        self.manualRates = manualRates.sorted(by: Self.byCurrencyNewestFirst)
+    }
+
+    static func byCurrencyNewestFirst(_ lhs: KasseManualRate, _ rhs: KasseManualRate) -> Bool {
+        (lhs.currency, rhs.date) < (rhs.currency, lhs.date)
     }
 
     static func newestFirst(_ lhs: KasseExpense, _ rhs: KasseExpense) -> Bool {
@@ -41,7 +48,8 @@ public struct Kasse: Hashable, Sendable {
                 KasseExpense(id: id, row: row, shares: shares[id] ?? [], liveRules: rules)
             },
             activities: (rows["kasse_activities"] ?? [:]).map { KasseActivity(id: $0.key, row: $0.value) },
-            deletedExpenseIds: Set((rows["kasse_expenses"] ?? [:]).filter(\.value.isDeleted).keys))
+            deletedExpenseIds: Set((rows["kasse_expenses"] ?? [:]).filter(\.value.isDeleted).keys),
+            manualRates: live("kasse_manual_rates").compactMap { KasseManualRate(id: $0.key, row: $0.value) })
     }
 
     public func expense(_ id: String) -> KasseExpense? {
@@ -232,6 +240,21 @@ public enum KasseCurrency {
     /// An empty currency means euros too.
     public static func isEuro(_ code: String) -> Bool {
         ["", "EUR"].contains(normalized(code))
+    }
+
+    /// Three ASCII capitals, as `Abakus.Currency.valid?/1` takes a code.
+    public static func isValid(_ code: String) -> Bool {
+        code.count == 3 && code.unicodeScalars.allSatisfy { ("A"..."Z").contains($0) }
+    }
+
+    /// `Abakus.Money.to_eur_cents/3`: minor units at `rate` (units per 1 €) in euro cents, half away from zero.
+    public static func euroCents(minor: Int, currency: String, rate: Double) -> Result<Int, KasseSplit.Failure> {
+        guard rate > 0 else { return .failure(KasseSplit.Failure(message: "Der Wechselkurs muss größer als 0 sein.")) }
+        let cents = Double(minor) / pow(10, Double(decimals(currency))) / rate * 100
+        guard cents >= -0x1p63 && cents < 0x1p63 else {
+            return .failure(KasseSplit.Failure(message: "Der Betrag ist zu groß."))
+        }
+        return .success(Int(cents.rounded()))
     }
 
     /// The decimal places of a currency's minor unit, as `Abakus.Money.decimals/1` has them.

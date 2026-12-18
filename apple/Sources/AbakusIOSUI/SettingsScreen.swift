@@ -11,6 +11,8 @@
         }
 
         let model: SyncSettingsModel?
+        /// The Kasse's rates, on a device that holds the Kasse.
+        var rates: KasseRatesViewModel?
 
         var body: some View {
             Form {
@@ -19,6 +21,15 @@
                 } else {
                     Section {
                         Label("Dieses Budget lässt sich nicht synchronisieren.", systemImage: "icloud.slash")
+                    }
+                }
+                if let rates {
+                    Section("Kasse") {
+                        NavigationLink {
+                            KasseRatesScreen(model: rates)
+                        } label: {
+                            Label(KasseRatesViewModel.title, systemImage: "dollarsign.arrow.circlepath")
+                        }
                     }
                 }
                 Section("Budget") {

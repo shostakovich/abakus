@@ -185,6 +185,51 @@ private var hasKeychain: Bool {
         #expect(try store.database?.isSnapshotDue == false)
     }
 
+    @Test func aSignedInDeviceLoadsTheECBRatesOfTheLastTwelveMonthsThenTheNewerOnes() async throws {
+        server.identity = SyncIdentity(participantId: Self.anna, ownsBudget: true)
+        server.ecbRates = ["USD": ["2026-11-02": "1.16"], "THB": ["2026-11-02": "38.123"]]
+        let (store, sync) = try await signedIn()
+
+        #expect(await sync.syncOnce() == .synced(quiet: true))
+        #expect(try ecbRatesAfter(server.requests.last) == .some(nil))
+        #expect(store.ecbRates.count == 2)
+
+        server.ecbRates["USD"]?["2026-11-03"] = "1.17"
+        #expect(await sync.syncOnce() == .synced(quiet: true))
+        #expect(try ecbRatesAfter(server.requests.last) == "2026-11-02")
+        #expect(store.ecbRates.lastDate == date("2026-11-03"))
+        #expect(try BudgetStore.open(#require(store.database)).ecbRates == store.ecbRates)
+
+        await sync.signOut()
+        #expect(store.ecbRates.isEmpty)
+        #expect(try #require(store.database).ecbRates().isEmpty)
+    }
+
+    @Test func anAppUpdatedWhileSignedInLoadsTheECBRatesWithItsNextSync() async throws {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent("AbakusTests-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let url = folder.appendingPathComponent("budget.sqlite")
+        server.identity = SyncIdentity(participantId: Self.anna, ownsBudget: true)
+        do { _ = try await signedIn(BudgetDatabase(url: url)) }
+        try SQLite(path: url.path).execute(version5Schema)
+        server.ecbRates = ["USD": ["2026-11-02": "1.16"]]
+
+        let store = try BudgetStore.open(BudgetDatabase(url: url), today: { october23 })
+        let sync = try #require(restartedSync(store))
+        #expect(store.ecbRates.isEmpty)
+        #expect(await sync.syncOnce() == .synced(quiet: true))
+
+        #expect(store.ecbRates.lastDate == date("2026-11-02"))
+    }
+
+    /// The last day of ECB rates a sync request named: nil for none, `.some(nil)` for "holds none".
+    private func ecbRatesAfter(_ request: URLRequest?) throws -> String?? {
+        let body = try #require(request?.httpBody)
+        let object = try #require(try JSONSerialization.jsonObject(with: body) as? [String: Any])
+        guard let value = object["ecb_rates_after"] else { return nil }
+        return .some(value as? String)
+    }
+
     @Test func signingInAndRefreshingRecordWhoTheDeviceIs() async throws {
         server.identity = SyncIdentity(participantId: Self.anna, ownsBudget: true)
         let (store, sync) = try await signedIn()

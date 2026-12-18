@@ -112,19 +112,21 @@ public final class KasseExpensesViewModel {
 
     public func addExpenseClicked() {
         guard form == nil, canAddExpense else { return }
-        form = KasseExpenseForm(new: EntityID.createUID(), kasse: kasse, payer: reader, today: store.today())
+        form = KasseExpenseForm(
+            new: EntityID.createUID(), kasse: kasse, payer: reader, today: store.today(), rates: lookUpRate)
     }
 
     /// "Als erstattet markieren": a reimbursement of the settlement, filled for checking before it is saved.
     public func reimbursementClicked(_ reimbursement: KasseReimbursement) {
         guard form == nil, canAddExpense else { return }
         form = KasseExpenseForm(
-            reimbursement: EntityID.createUID(), settling: reimbursement, kasse: kasse, today: store.today())
+            reimbursement: EntityID.createUID(), settling: reimbursement, kasse: kasse, today: store.today(),
+            rates: lookUpRate)
     }
 
     public func expenseClicked(_ id: String) {
         guard form == nil, canAddExpense, let expense = kasse.expense(id) else { return }
-        form = KasseExpenseForm(editing: expense, kasse: kasse)
+        form = KasseExpenseForm(editing: expense, kasse: kasse, rates: lookUpRate)
     }
 
     /// The history of the expense the form shows, newest first; it grows as syncs bring entries.
@@ -173,6 +175,13 @@ public final class KasseExpensesViewModel {
     }
 
     private var kasse: Kasse { store.kasse }
+
+    /// From the rates the device holds as they are when the form asks.
+    private var lookUpRate: KasseRateLookup {
+        { [store] currency, date in
+            store.kasse.rate(of: currency, on: date, today: store.today(), ecb: store.ecbRates)
+        }
+    }
     private var reader: String? { store.identity?.participantId }
     /// The Kasse keeps euros, whatever the budget's currency.
     private var formatter: BudgetFormatter { BudgetFormatter() }

@@ -247,6 +247,7 @@ public final class BudgetSync {
         guard self.tokens?.deviceId == device else { throw CancellationError() }
         try database.markSent(sent)
         if !answer.messages.isEmpty { try store.receive(answer.messages) }
+        try store.receiveECBRates(answer.ecbRates ?? [:])
         try database.setCursor(max(answer.cursor, try database.cursor))
         if !answer.more { store.pulled() }
         lastSync = now()
@@ -287,11 +288,16 @@ public final class BudgetSync {
     {
         let pending = pushing ? try database.outbox() : []
         let access = tokens.accessToken
+        let ecbRatesAfter = store.ecbRates.lastDate
         guard pending.isEmpty else {
-            return (pending, try await server.sync(accessToken: access, cursor: cursor, messages: pending))
+            return (
+                pending,
+                try await server.sync(
+                    accessToken: access, cursor: cursor, messages: pending, ecbRatesAfter: ecbRatesAfter)
+            )
         }
         let answer = try await interruptibly {
-            try await server.sync(accessToken: access, cursor: cursor, messages: [])
+            try await server.sync(accessToken: access, cursor: cursor, messages: [], ecbRatesAfter: ecbRatesAfter)
         }
         return ([], answer)
     }

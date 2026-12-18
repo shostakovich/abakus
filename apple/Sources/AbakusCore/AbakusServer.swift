@@ -53,6 +53,13 @@ public struct SyncAnswer: Hashable, Sendable, Decodable {
     public var cursor: Int
     public var messages: [SyncMessage]
     public var more: Bool
+    /// The ECB rates after the last day the device holds, by currency and ISO day, as decimal text.
+    public var ecbRates: [String: [String: String]]?
+
+    private enum CodingKeys: String, CodingKey {
+        case cursor, messages, more
+        case ecbRates = "ecb_rates"
+    }
 }
 
 public struct SyncSnapshot: Hashable, Sendable, Codable {
@@ -132,11 +139,15 @@ public struct AbakusServer: Sendable {
         return try await decode(SyncSnapshot.self, from: send(request))
     }
 
-    public func sync(accessToken: String, cursor: Int, messages: [SyncMessage]) async throws -> SyncAnswer {
+    /// `ecbRatesAfter` is the last day of the ECB rates the device holds, nil for none.
+    public func sync(
+        accessToken: String, cursor: Int, messages: [SyncMessage], ecbRatesAfter: DateWithoutTime? = nil
+    ) async throws -> SyncAnswer {
         var request = apiRequest("api/sync", accessToken: accessToken)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(SyncPush(cursor: cursor, messages: messages))
+        request.httpBody = try JSONEncoder().encode(
+            SyncPush(cursor: cursor, messages: messages, ecbRatesAfter: ecbRatesAfter))
         request.timeoutInterval = 60
         return try await decode(SyncAnswer.self, from: send(request))
     }
@@ -232,9 +243,23 @@ public struct AbakusServer: Sendable {
     }
 }
 
+/// Names the ECB rates' last day even without one, so the server sends those of the last twelve months.
 private struct SyncPush: Encodable {
     var cursor: Int
     var messages: [SyncMessage]
+    var ecbRatesAfter: DateWithoutTime?
+
+    private enum CodingKeys: String, CodingKey {
+        case cursor, messages
+        case ecbRatesAfter = "ecb_rates_after"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(cursor, forKey: .cursor)
+        try container.encode(messages, forKey: .messages)
+        try container.encode(ecbRatesAfter, forKey: .ecbRatesAfter)
+    }
 }
 
 private struct TokenAnswer: Decodable {

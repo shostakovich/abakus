@@ -1,7 +1,8 @@
 import Foundation
 
 extension Kasse {
-    /// The rows a device writes: the live expenses with their live shares, and the activity entries.
+    /// The rows a device writes: the live expenses with their live shares, the live manual rates and the activity
+    /// entries.
     public var syncedRows: SyncRows {
         var expenses: [String: SyncRow] = [:]
         var shares: [String: SyncRow] = [:]
@@ -14,6 +15,7 @@ extension Kasse {
         }
         return [
             "kasse_expenses": expenses, "kasse_expense_shares": shares,
+            "kasse_manual_rates": Dictionary(manualRates.map { ($0.id, $0.row) }) { first, _ in first },
             "kasse_activities": Dictionary(uniqueKeysWithValues: activities.map { ($0.id, $0.row) }),
         ]
     }

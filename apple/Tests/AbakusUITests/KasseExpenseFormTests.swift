@@ -105,7 +105,7 @@ import Testing
         #expect(form.sheetTitle == "Ausgabe bearbeiten")
         #expect(form.confirmTitle == "Speichern")
         #expect(form.amountText == "200,00")
-        #expect(form.canChangeMoney)
+        #expect(!form.isForeign)
 
         form.title = "Hotel am See"
         model.formConfirmed()
@@ -116,24 +116,101 @@ import Testing
         #expect(store.kasse.activities.first?.action == "expense_updated")
     }
 
-    @Test func aForeignExpenseKeepsItsMoneyAndChangesItsNote() throws {
+    @Test func aForeignExpenseOpensInItsCurrencyAndANoteChangeKeepsItsMoney() throws {
         model.expenseClicked("0190abcd-0000-7000-8000-000000000e12")
         let form = try #require(model.form)
-        #expect(!form.canChangeMoney)
-        #expect(
-            form.moneySummary == [
-                "32,00\u{a0}€ (1.200,00\u{a0}THB) · Bezahlt von Ben",
-                "Gleichmäßig: Anna 16,00\u{a0}€, Ben 16,00\u{a0}€",
-            ])
+        #expect(form.currency == "")
+        #expect(form.currencyOther == "THB")
+        #expect(form.amountText == "1.200,00")
+        #expect(form.rateText == "37,5")
+        #expect(form.rateHint == "EZB-Kurs.")
+        #expect(!form.showsLoadRate)
+        #expect(form.euroAmountText == "32,00\u{a0}€")
 
         form.notes = "Eintritt und Führung"
-        form.amountText = "1"
         model.formConfirmed()
 
         let temple = try #require(store.kasse.expense("0190abcd-0000-7000-8000-000000000e12"))
         #expect(temple.notes == "Eintritt und Führung")
         #expect(temple.amount == 32)
         #expect(temple.originalAmount == 120_000)
+        #expect(temple.fxRate == "37.5")
+        #expect(temple.fxSource == "ecb")
+    }
+
+    @Test func aForeignExpenseWithoutARateOnTheDeviceAsksForOneByHandAndSavesNothing() throws {
+        model.addExpenseClicked()
+        let form = try #require(model.form)
+        form.title = "Garküche"
+        form.currency = ""
+        form.currencyOther = "thb"
+        form.amountText = "1.200"
+        #expect(form.rateText == "")
+        #expect(form.rateHint == "Kein Kurs verfügbar. Kurs bitte von Hand eintragen.")
+        #expect(form.euroAmountText == "–")
+
+        model.formConfirmed()
+        #expect(model.form === form)
+        #expect(
+            form.errors == [
+                .rate: "Für THB ist am 06.11.2026 kein Wechselkurs verfügbar. Kurs bitte von Hand eintragen."
+            ])
+        #expect(!store.kasse.expenses.contains { $0.title == "Garküche" })
+
+        form.rateText = "37,5"
+        #expect(form.errors.isEmpty)
+        #expect(form.rateHint == "Von Hand eingetragener Kurs.")
+        #expect(form.euroAmountText == "32,00\u{a0}€")
+        model.formConfirmed()
+
+        #expect(model.form == nil)
+        let meal = try #require(store.kasse.expenses.first { $0.title == "Garküche" })
+        #expect(meal.amount == 32)
+        #expect(meal.originalAmount == 120_000)
+        #expect(meal.originalCurrency == "THB")
+        #expect(meal.fxRate == "37.5")
+        #expect(meal.fxSource == "manual")
+    }
+
+    @Test func aCurrencyTakesTheRateTheDeviceHoldsForTheExpensesDay() throws {
+        let store = BudgetStore(
+            budget: RegisterFixture().budget, kasse: Self.kasse,
+            ecbRates: KasseECBRates(["USD": ["2026-11-05": "1.16"]]),
+            identity: SyncIdentity(participantId: Self.anna, ownsBudget: false), today: { Self.today })
+        let model = KasseExpensesViewModel(store: store)
+        model.addExpenseClicked()
+        let form = try #require(model.form)
+        form.title = "Diner"
+        form.currency = "USD"
+        form.amountText = "11,60"
+        #expect(form.rateText == "1,16")
+        #expect(form.rateHint == "EZB-Kurs vom 05.11.2026.")
+        #expect(form.unit == "USD")
+        #expect(form.euroAmountText == "10,00\u{a0}€")
+
+        form.date = DateWithoutTime(year: 2026, month: 10, day: 20)
+        #expect(form.rateText == "")
+        form.date = Self.today
+        #expect(form.rateText == "1,16")
+
+        form.rateText = "1,2"
+        #expect(form.showsLoadRate)
+        form.loadRateClicked()
+        #expect(form.rateText == "1,16")
+        #expect(!form.showsLoadRate)
+
+        form.splitMode = .amount
+        #expect(form.weightUnit == "USD")
+        #expect(form.people.map(\.weightText) == ["5,80", "5,80"])
+        #expect(form.splitSum?.text == "Passt: 11,60\u{a0}USD.")
+        model.formConfirmed()
+
+        let diner = try #require(store.kasse.expenses.first { $0.title == "Diner" })
+        #expect(diner.amount == 10)
+        #expect(diner.fxRate == "1.16")
+        #expect(diner.fxSource == "ecb")
+        #expect(diner.shares.map(\.weight) == [580, 580])
+        #expect(diner.shares.map(\.amount) == [5, 5])
     }
 
     @Test func deletingAsksOnceAndTakesTheExpenseOutOfTheList() throws {

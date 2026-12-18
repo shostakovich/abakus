@@ -32,24 +32,15 @@
                         }
                         error(.category)
                     }
-                    if form.canChangeMoney {
-                        money
-                    } else {
-                        Section {
-                            ForEach(form.moneySummary, id: \.self) { Text(verbatim: $0) }
-                        } footer: {
-                            Text(KasseExpenseForm.moneyHint)
-                        }
-                    }
+                    money
+                    if form.isForeign { rate }
                     Section {
                         TextField(KasseExpenseForm.notesLabel, text: $form.notes, axis: .vertical)
                             .lineLimit(2...6)
                         error(.notes)
                     }
-                    if form.canChangeMoney {
-                        forWhom
-                        if !form.isReimbursement { splitMode }
-                    }
+                    forWhom
+                    if !form.isReimbursement { splitMode }
                     if !form.isNew {
                         history
                         Section {
@@ -77,17 +68,58 @@
                     ForEach(form.payerChoices) { Text(verbatim: $0.name).tag(String?.some($0.id)) }
                 }
                 error(.paidBy)
+                Picker(KasseExpenseForm.currencyLabel, selection: $form.currency) {
+                    ForEach(KasseExpenseForm.commonCurrencies + [""], id: \.self) {
+                        Text(verbatim: KasseExpenseForm.currencyTitle($0)).tag($0)
+                    }
+                }
+                if form.showsCurrencyOther {
+                    TextField(
+                        KasseExpenseForm.otherCurrencyTitle, text: $form.currencyOther,
+                        prompt: Text(KasseExpenseForm.otherCurrencyPrompt)
+                    )
+                    .textInputAutocapitalization(.characters)
+                    .autocorrectionDisabled()
+                }
+                error(.currency)
                 LabeledContent("Betrag") {
                     HStack(spacing: 4) {
                         TextField("Betrag", text: $form.amountText, prompt: Text("0,00"))
                             .amountKeyboard(.decimalPad)
                             .multilineTextAlignment(.trailing)
                             .monospacedDigit()
-                        Text(verbatim: "€").foregroundStyle(ThemeColor.secondaryText)
+                        Text(verbatim: form.unit).foregroundStyle(ThemeColor.secondaryText)
                     }
                 }
                 error(.amount)
                 Toggle(KasseExpenseForm.reimbursementLabel, isOn: $form.isReimbursement)
+            }
+        }
+
+        private var rate: some View {
+            Section {
+                LabeledContent(KasseExpenseForm.rateLabel) {
+                    HStack(spacing: 4) {
+                        Text(verbatim: "1 € =").foregroundStyle(ThemeColor.secondaryText)
+                        TextField(
+                            KasseExpenseForm.rateLabel, text: $form.rateText,
+                            prompt: Text(KasseExpenseForm.ratePrompt)
+                        )
+                        .amountKeyboard(.decimalPad)
+                        .multilineTextAlignment(.trailing)
+                        .monospacedDigit()
+                        Text(verbatim: form.unit).foregroundStyle(ThemeColor.secondaryText)
+                    }
+                }
+                error(.rate)
+                if form.showsLoadRate {
+                    Button(KasseExpenseForm.loadRateTitle, systemImage: "arrow.clockwise", action: form.loadRateClicked)
+                }
+                LabeledContent(KasseExpenseForm.euroAmountLabel) {
+                    Text(verbatim: form.euroAmountText).monospacedDigit().fontWeight(.semibold)
+                }
+            } footer: {
+                Text(form.rateHint)
             }
         }
 

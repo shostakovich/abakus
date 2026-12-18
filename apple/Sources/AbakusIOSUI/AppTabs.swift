@@ -52,15 +52,17 @@
                 }
                 Tab(value: AppTab.settings) {
                     NavigationStack(path: settingsPath) {
-                        SettingsScreen(model: model.syncSettings)
-                            .modifier(AreaSwitch(navigation: navigation))
-                            .navigationDestination(for: PayeeRoute.self) { route in
-                                if let payees = model.payeeSettings {
-                                    PayeePage(
-                                        model: payees, route: route, path: settingsPath,
-                                        isPicking: $navigation.isPickingPayees)
-                                }
+                        SettingsScreen(
+                            model: model.syncSettings, rates: model.areas.contains(.kasse) ? model.kasseRates : nil
+                        )
+                        .modifier(AreaSwitch(navigation: navigation))
+                        .navigationDestination(for: PayeeRoute.self) { route in
+                            if let payees = model.payeeSettings {
+                                PayeePage(
+                                    model: payees, route: route, path: settingsPath,
+                                    isPicking: $navigation.isPickingPayees)
                             }
+                        }
                     }
                     .toolbarVisibility(.hidden, for: .tabBar)
                 }

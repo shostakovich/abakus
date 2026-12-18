@@ -17,6 +17,7 @@ public final class AppModel {
     public let kasse: KasseExpensesViewModel
     public let kasseBalances: KasseBalancesViewModel
     public let kasseActivity: KasseActivityViewModel
+    public let kasseRates: KasseRatesViewModel
     public let accounts: AccountsController
     public let dialogs = DialogStack()
     public internal(set) var payeeSettings: PayeeSettingsModel?
@@ -58,6 +59,7 @@ public final class AppModel {
         kasse = KasseExpensesViewModel(store: store, dialogs: dialogs)
         kasseBalances = KasseBalancesViewModel(store: store, expenses: kasse)
         kasseActivity = KasseActivityViewModel(store: store, expenses: kasse)
+        kasseRates = KasseRatesViewModel(store: store)
         if let settings { register.restoreViewStates(from: RegisterViewStateStore(settings: settings)) }
         sidebar.sync = sync
         sidebar.device = device

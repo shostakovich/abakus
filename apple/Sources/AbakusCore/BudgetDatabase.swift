@@ -103,7 +103,12 @@ public final class BudgetDatabase {
 
     public var backupURL: URL? { url?.appendingPathExtension("bak") }
 
-    private static let schemaVersion = 5
+    private static let schemaVersion = 6
+
+    private static let ecbRatesTable = """
+        CREATE TABLE ecb_rates (
+          currency TEXT NOT NULL, date TEXT NOT NULL, rate TEXT NOT NULL, PRIMARY KEY (currency, date)) WITHOUT ROWID;
+        """
 
     /// Their messages went past the cursor unread, so a signed-in device loads a fresh snapshot.
     private static func holdTheKasse(in sqlite: SQLite) throws {
@@ -201,6 +206,9 @@ public final class BudgetDatabase {
         }
         if (1...3).contains(version) { try repeatScheduledTransactions(in: sqlite) }
         if (1...4).contains(version) { try holdTheKasse(in: sqlite) }
+        if (1...5).contains(version) {
+            try sqlite.transaction { try sqlite.execute(ecbRatesTable + "PRAGMA user_version = 6;") }
+        }
         guard version == 0 else { return }
         try sqlite.transaction {
             try sqlite.execute(
@@ -221,6 +229,7 @@ public final class BudgetDatabase {
                       snapshot_due INTEGER NOT NULL DEFAULT 0);
                     INSERT INTO sync_state (id, device_id, cursor) VALUES (1, '\(unsignedDevice)', 0);
                     CREATE TABLE local_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    \(ecbRatesTable)
                     PRAGMA user_version = \(schemaVersion);
                     """)
         }
@@ -288,6 +297,29 @@ public final class BudgetDatabase {
 
     public func kasse() throws -> Kasse {
         Kasse(syncedRows: try rows(of: SyncTable.kasse))
+    }
+
+    public func ecbRates() throws -> KasseECBRates {
+        var rates: [String: [String: String]] = [:]
+        for row in try sqlite.query("SELECT currency, date, rate FROM ecb_rates") {
+            guard let currency = row["currency"]?.text, let date = row["date"]?.text, let rate = row["rate"]?.text
+            else { continue }
+            rates[currency, default: [:]][date] = rate
+        }
+        return KasseECBRates(rates)
+    }
+
+    /// The ECB rates as they travel; a day held already takes the newer rate.
+    public func storeECBRates(_ rates: [String: [String: String]]) throws {
+        try sqlite.transaction {
+            for (currency, days) in rates {
+                for (date, rate) in days where DateWithoutTime(string: date) != nil && Double(rate) != nil {
+                    try sqlite.run(
+                        "INSERT OR REPLACE INTO ecb_rates (currency, date, rate) VALUES (?, ?, ?)",
+                        [.text(currency), .text(date), .text(rate)])
+                }
+            }
+        }
     }
 
     /// All messages of one save share one clock.
@@ -405,6 +437,7 @@ public final class BudgetDatabase {
         try sqlite.run("DELETE FROM sync_messages")
         try sqlite.run("DELETE FROM sync_field_clocks")
         try sqlite.run("DELETE FROM local_settings")
+        try sqlite.run("DELETE FROM ecb_rates")
     }
 
     private func insert(_ row: SyncSnapshot.Row, into table: SyncTable) throws {

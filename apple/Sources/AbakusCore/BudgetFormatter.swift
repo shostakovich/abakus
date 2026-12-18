@@ -150,6 +150,15 @@ public struct BudgetFormatter: Hashable, Sendable {
         return BudgetFormatter(currencyLocale: locale).format(value, symbol: true, thousands: true)
     }
 
+    /// Minor units of a currency as its field holds them, without its code: "1.200,00", "4.850".
+    public func amount(minorUnits: Int, currency code: String) -> String {
+        let decimals = KasseCurrency.decimals(code)
+        var locale = currencyLocale
+        locale.decimalDigits = decimals
+        return BudgetFormatter(currencyLocale: locale).format(
+            Decimal(minorUnits) / pow(10, decimals), symbol: false, thousands: true)
+    }
+
     public func dateShort(_ date: DateWithoutTime) -> String {
         dateString(date, year: String(format: "%02d", date.year % 100))
     }

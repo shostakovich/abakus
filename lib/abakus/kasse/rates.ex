@@ -9,6 +9,7 @@ defmodule Abakus.Kasse.Rates do
   alias Abakus.{ExchangeRates, Format, LocalTime, Money, Repo, Sync}
   alias Abakus.Kasse.{Access, Activities}
   alias Abakus.Kasse.Rates.ManualRate
+  alias Abakus.Sync.Tables
   alias Abakus.Users.Scope
 
   @lookback_days 10
@@ -73,6 +74,33 @@ defmodule Abakus.Kasse.Rates do
   end
 
   defp live, do: from(r in ManualRate, where: is_nil(r.deleted_at))
+
+  @doc """
+  The ECB rates a device converts with, as `%{currency => %{date => rate}}` with rates as decimal text: those after
+  `last_day`, the last day it holds, or for a device that holds none (`nil`) or none of the last twelve months those
+  of the last twelve months, with the last one before them so that every day finds its rate. Option `:today`.
+  """
+  @spec device_ecb_rates(Scope.t(), Date.t() | nil, keyword()) :: %{
+          String.t() => %{String.t() => String.t()}
+        }
+  def device_ecb_rates(%Scope{} = scope, last_day, opts \\ []) do
+    Access.check!(scope)
+    year_ago = Date.shift(Keyword.get_lazy(opts, :today, &LocalTime.today/0), year: -1)
+
+    rates =
+      if last_day && Date.compare(last_day, year_ago) != :lt,
+        do: ExchangeRates.list_rates_after(ExchangeRates.list_currencies(), last_day),
+        else: ExchangeRates.list_rates_since(ExchangeRates.list_currencies(), year_ago)
+
+    Enum.reduce(rates, %{}, fn {currency, date, rate}, by_currency ->
+      Map.update(
+        by_currency,
+        currency,
+        %{Date.to_iso8601(date) => Tables.encode(rate)},
+        &Map.put(&1, Date.to_iso8601(date), Tables.encode(rate))
+      )
+    end)
+  end
 
   @doc "The manual rates by currency, the newest first."
   @spec list_manual_rates(Scope.t()) :: [ManualRate.t()]

@@ -160,13 +160,13 @@ extension KasseSplitMode {
         }
     }
 
-    /// A weight in euros as the form shows it: "2", "33,33", "1.234,56".
-    public func weightText(_ weight: Int) -> String {
+    /// A weight as the form shows it: "2", "33,33", an amount in minor units of `currency` "1.234,56".
+    public func weightText(_ weight: Int, currency: String = "EUR") -> String {
         switch self {
         case .equal: ""
         case .shares: String(weight)
         case .percent: KasseMoney.percentText(weight)
-        case .amount: BudgetFormatter().currencyNoSymbol(SyncFormat.amount(cents: weight))
+        case .amount: BudgetFormatter().amount(minorUnits: weight, currency: currency)
         }
     }
 }

@@ -220,6 +220,12 @@ of them is synced. An activity entry's `inserted_at` is its moment.
   categories are archived; only the server deletes a category, when it merges two of one name (below).
 - **Manual rates.** A rate's id is named after its currency and first day, so a rate saved twice for one day is one
   row. A manual rate applies from its day on and wins over the ECB rates.
+- **Foreign expenses.** The rate of a currency on a day, a day after today counting as today, is the newest live manual
+  rate on or before it, however old, or else the ECB rate of that day or of up to ten days before; a writer without
+  one asks for it by hand. An expense's `amount_cents` is its `original_amount` at `fx_rate`: the minor units divided
+  by 10 to the currency's decimal places, divided by the rate, times 100, in binary64 floating point, rounded half
+  away from zero. The writer that converts sends the result in the money block; an untouched rate keeps its text.
+  `sync/examples/kasse_conversion.json` shows it (see [Shared cases](#shared-cases)).
 - **Activity entries** are created with the change they describe and never changed. A device's entry names that
   device's participant as its `actor_id`. An entry tells what its writer did: of two concurrent money changes the
   log keeps the one that lost too, without a line for its being overridden.
@@ -331,6 +337,13 @@ arrival, at most 1000 read at a time, and the new cursor:
  "more": false}
 ```
 
+The ECB rates, which are no messages, come with the answer for a device that converts with them: a request with
+`ecb_rates_after`, the last day of the ECB rates the device holds or `null` for none, gets `ecb_rates`, those after
+that day, or for `null` or a day before the last twelve months those of the last twelve months with the last one
+before them, by currency and day as decimal text: `{"USD": {"2026-11-02": "1.165"}}`. So a device loads them with its first sync after signing in or after an
+update, and the new ones as it syncs; it drops them when it adopts a snapshot or signs out. A device of a user who is
+no active participant gets none, and a request with ECB rates to send does not wait.
+
 With `more` true the app syncs again at once. Once the answer has come, the pushed messages are stored and the app
 drops them from its outbox; a push repeated after a lost answer is harmless. A request without messages that finds
 nothing new waits up to 25 seconds for another writer and answers as soon as one writes; the app sends the next
@@ -378,4 +391,5 @@ computes alike: the shares in cents by participant, or the error a split gives. 
 category suggestions of an expense's title: the keys of titles, and from a history of expenses the category each
 title is suggested, or none. `sync/examples/kasse_settlement.json` holds Kasse balances and their settlement: from
 expenses with their live shares, each person's balance and the reimbursements that settle all balances, in their
-order.
+order. `sync/examples/kasse_conversion.json` holds foreign amounts converted into euro cents, typed rates read
+as decimal text and as shown, and the rate of a currency on a day from manual and ECB rates.

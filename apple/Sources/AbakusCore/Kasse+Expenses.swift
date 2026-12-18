@@ -59,7 +59,7 @@ public struct KasseExpenseInput: Hashable, Sendable {
 
 /// What a form shows at its fields when the Kasse refuses an expense.
 public enum KasseExpenseField: Hashable, Sendable {
-    case title, notes, paidBy, category, amount, parts, expense
+    case title, notes, paidBy, category, currency, amount, rate, parts, expense
 }
 
 public struct KasseExpenseError: Error, Hashable, Sendable, LocalizedError {
@@ -70,7 +70,8 @@ public struct KasseExpenseError: Error, Hashable, Sendable, LocalizedError {
     }
 
     public var errorDescription: String? {
-        [.expense, .title, .amount, .paidBy, .parts, .category, .notes].compactMap { messages[$0] }.first
+        [.expense, .title, .currency, .amount, .rate, .paidBy, .parts, .category, .notes].compactMap { messages[$0] }
+            .first
     }
 
     public static func on(_ field: KasseExpenseField, _ message: String) -> KasseExpenseError {
@@ -102,7 +103,7 @@ extension Kasse {
         let old = expense(input.id)
         if deletedExpenseIds.contains(input.id) { throw .on(.expense, Self.deletedMessage) }
         var (new, messages) = checked(input)
-        if messages[.amount] == nil && messages[.parts] == nil {
+        if [.currency, .amount, .rate, .parts].allSatisfy({ messages[$0] == nil }) {
             do {
                 new.shares = try shares(of: new, parts: input.parts, over: old)
             } catch {
@@ -183,22 +184,55 @@ extension Kasse {
             messages[.category] = "Unbekannte Kategorie."
         }
         let euros = input.originalAmount == nil || KasseCurrency.isEuro(input.originalCurrency)
-        let cents = SyncFormat.cents(input.amount)
-        if cents <= 0 {
-            messages[.amount] = "Der Betrag muss größer als 0 sein."
-        } else if cents > KasseSplit.maxCents {
-            messages[.amount] = "Der Betrag ist zu groß."
+        var cents = SyncFormat.cents(input.amount)
+        var fxRate = input.fxRate
+        if !euros {
+            switch converted(input, over: expense(input.id)) {
+            case .success(let conversion): (cents, fxRate) = conversion
+            case .failure(let error): messages.merge(error.messages) { first, _ in first }
+            }
+        }
+        if [.currency, .amount, .rate].allSatisfy({ messages[$0] == nil }) {
+            if cents <= 0 {
+                messages[.amount] = "Der Betrag muss größer als 0 sein."
+            } else if cents > KasseSplit.maxCents {
+                messages[.amount] = "Der Betrag ist zu groß."
+            }
         }
         let expense = KasseExpense(
             id: input.id, title: title, date: input.date, amount: SyncFormat.amount(cents: cents), notes: notes,
             categoryId: input.categoryId, paidById: input.paidById, isReimbursement: input.isReimbursement,
             originalAmount: euros ? cents : input.originalAmount,
             originalCurrency: euros ? "EUR" : KasseCurrency.normalized(input.originalCurrency),
-            fxRate: euros ? "1.0" : input.fxRate, fxSource: euros ? nil : input.fxSource,
+            fxRate: euros ? "1.0" : fxRate, fxSource: euros ? nil : input.fxSource,
             splitMode: input.isReimbursement ? .equal : input.splitMode,
             recurringExpenseId: expense(input.id)?.recurringExpenseId,
             isRecurring: expense(input.id)?.isRecurring ?? false)
         return (expense, messages)
+    }
+
+    /// `Expense.convert_foreign/2`: the euro cents of a foreign amount at its rate. Money saved as it was keeps its
+    /// cents and its rate's text, so that an unchanged rate writes no money block (ADR 0034).
+    private func converted(_ input: KasseExpenseInput, over old: KasseExpense?)
+        -> Result<(cents: Int, fxRate: String?), KasseExpenseError>
+    {
+        let code = KasseCurrency.normalized(input.originalCurrency)
+        let minor = input.originalAmount ?? 0
+        let rate = input.fxRate.flatMap(Double.init)
+        guard KasseCurrency.isValid(code) else { return .failure(.on(.currency, "Ungültige Währung „\(code)“.")) }
+        guard minor > 0 else { return .failure(.on(.amount, "Bitte den Betrag in \(code) angeben.")) }
+        guard let rate, rate > 0 else { return .failure(.on(.rate, "Bitte einen Wechselkurs für \(code) angeben.")) }
+        if let old, old.isForeign, old.originalCurrency == code, old.originalAmount == minor,
+            old.fxRate.flatMap(Double.init) == rate
+        {
+            return .success((SyncFormat.cents(old.amount), old.fxRate))
+        }
+        switch KasseCurrency.euroCents(minor: minor, currency: code, rate: rate) {
+        case .success(let cents) where cents > 0: return .success((cents, input.fxRate))
+        case .success:
+            return .failure(.on(.amount, "Umgerechnet ergibt der Betrag 0 € – bitte Betrag und Kurs prüfen."))
+        case .failure(let failure): return .failure(.on(.amount, failure.message))
+        }
     }
 
     private func recipientProblem(_ input: KasseExpenseInput) -> String? {
@@ -211,13 +245,14 @@ extension Kasse {
         throws(KasseExpenseError) -> [KasseShare]
     {
         let parts = expense.splitMode == .equal ? parts.map { KasseSplitPart(participantId: $0.participantId) } : parts
-        if let old, Self.splitInputs(old) == Self.splitInputs(expense, parts: parts) { return old.shares }
         let result = KasseSplit.split(
             expense.splitMode, totalCents: SyncFormat.cents(expense.amount), parts: parts,
             rotation: KasseSplit.rotation(of: expense.id), original: expense.originalAmount,
             currency: expense.originalCurrency)
         switch result {
-        case .success(let shares): return shares
+        case .success(let shares):
+            if let old, Self.splitInputs(old) == Self.splitInputs(expense, parts: parts) { return old.shares }
+            return shares
         case .failure(let failure): throw .on(.parts, failure.message)
         }
     }

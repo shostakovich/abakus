@@ -86,7 +86,7 @@ struct AbakusApp: App {
             }
         }
         Settings {
-            SettingsView(model: model.syncSettings)
+            SettingsView(model: model.syncSettings, rates: model.areas.contains(.kasse) ? model.kasseRates : nil)
         }
     }
 }

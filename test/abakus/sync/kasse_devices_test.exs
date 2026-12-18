@@ -7,7 +7,7 @@ defmodule Abakus.Sync.KasseDevicesTest do
 
   alias Abakus.{Ids, Ledger, Sync, SyncDevice}
   alias Abakus.Kasse.Activities.Activity
-  alias Abakus.Kasse.{BudgetLink, Categories, Expenses, Participants, Recurring}
+  alias Abakus.Kasse.{BudgetLink, Categories, Expenses, Participants, Rates, Recurring}
   alias Abakus.Kasse.Categories.Category
   alias Abakus.Kasse.Expenses.{Expense, ExpenseShare}
   alias Abakus.Kasse.Participants.Participant
@@ -649,5 +649,42 @@ defmodule Abakus.Sync.KasseDevicesTest do
             do: SyncDevice.assert_converged(device, ExpenseShare, share.id)
       end
     end
+  end
+
+  test "a device's manual rate and foreign expense count on the server as on the device", %{h: h} do
+    rate_id = Ids.kasse_manual_rate("THB", ~D[2026-11-01])
+
+    [{"kasse_expenses", id, fields} | rest] =
+      new_expense(Ids.generate(), "Garküche", 3200, h.anna, [h.anna, h.ben], nil)
+
+    foreign =
+      Map.merge(fields, %{
+        original_amount: 120_000,
+        original_currency: "THB",
+        fx_rate: "37.5",
+        fx_source: "manual"
+      })
+
+    device(h.anna, "iphone")
+    |> SyncDevice.write(
+      [
+        {"kasse_manual_rates", rate_id,
+         %{currency: "THB", date: "2026-11-01", rate: "37.5", deleted_at: nil}},
+        {"kasse_expenses", id, foreign} | rest
+      ],
+      at(1)
+    )
+    |> SyncDevice.push()
+
+    assert {:ok, %{source: :manual, rate: 37.5}} =
+             Rates.rate(Scope.system(), "THB", ~D[2026-11-09])
+
+    assert %Expense{
+             amount_cents: 3200,
+             original_amount: 120_000,
+             fx_rate: 37.5,
+             fx_source: :manual
+           } =
+             Repo.get!(Expense, id)
   end
 end

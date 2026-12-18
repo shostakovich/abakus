@@ -233,7 +233,7 @@ import Testing
                 $0["name"]?.text
             }
             #expect(indexes.contains("sync_field_clocks_clock"))
-            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(5))
+            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(6))
         }
     }
 
@@ -312,7 +312,7 @@ import Testing
             #expect(fieldClocks["scheduled_transactions/S3/repeat_unit"] == "c-S3")
             #expect(fieldClocks["scheduled_transactions/S3/repeat_every"] == "c-S3")
             #expect(fieldClocks["scheduled_transactions/S4/repeat_unit"] == nil)
-            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(5))
+            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(6))
         }
     }
 
@@ -340,7 +340,7 @@ import Testing
             for table in SyncTable.kasse {
                 #expect(try sqlite.query("SELECT 1 FROM \(table.name)").isEmpty)
             }
-            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(5))
+            #expect(try sqlite.query("PRAGMA user_version").first?["user_version"] == .integer(6))
         }
     }
 
