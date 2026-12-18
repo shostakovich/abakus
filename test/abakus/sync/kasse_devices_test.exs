@@ -532,6 +532,22 @@ defmodule Abakus.Sync.KasseDevicesTest do
                Repo.get!(RecurringExpense, c.rule)
     end
 
+    test "whose template has null where the expense has a value refuses the push", c do
+      {"kasse_recurring_expenses", id, fields} = rule(c, "2026-09-09", "2026-10-09")
+      template = JSON.decode!(fields.template)
+
+      for {key, value} <- [{"title", nil}, {"parts", nil}, {"amount_cents", nil}] do
+        broken = JSON.encode!(Map.put(template, key, value))
+
+        assert {:error, {:invalid_value, "kasse_recurring_expenses", "template", ^broken}} =
+                 Sync.apply_messages(c.iphone.scope, "iphone", [
+                   message("kasse_recurring_expenses", id, "template", broken, "iphone", at(1))
+                 ])
+      end
+
+      refute Repo.get(RecurringExpense, id)
+    end
+
     test "does not get occurrences entered on the device", c do
       occurrence = Ids.generate()
 

@@ -142,7 +142,7 @@ defmodule Abakus.Sync.Tables do
 
   @doc """
   A field's value from JSON, as the column's type takes it, an activity entry's details and an embedded value from
-  the text of a JSON object; `:error` when it does not fit.
+  the text of a JSON object, its fields with a default never null; `:error` when it does not fit.
   """
   def decode(schema, column, value) do
     case schema.__schema__(:type, column) do
@@ -195,7 +195,9 @@ defmodule Abakus.Sync.Tables do
   defp embedded_struct(_schema, _value), do: :error
 
   defp embedded_field(_schema, _field, :error), do: :keep
-  defp embedded_field(_schema, _field, {:ok, nil}), do: {:ok, nil}
+
+  defp embedded_field(schema, field, {:ok, nil}),
+    do: if(is_nil(Map.fetch!(struct(schema), field)), do: {:ok, nil}, else: :error)
 
   defp embedded_field(schema, field, {:ok, value}) do
     case schema.__schema__(:type, field) do
