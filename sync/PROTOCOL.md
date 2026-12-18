@@ -229,6 +229,12 @@ of them is synced. An activity entry's `inserted_at` is its moment.
 - **Activity entries** are created with the change they describe and never changed. A device's entry names that
   device's participant as its `actor_id`. An entry tells what its writer did: of two concurrent money changes the
   log keeps the one that lost too, without a line for its being overridden.
+- **Recurring expenses** are counted from their `start_date`, as `Abakus.Kasse.Dates` counts them. A device sets one
+  up from an expense with the expense's date as `start_date` and the first occurrence after it as `next_date`, and
+  the server enters those due since once it has the messages. Pausing writes `active`; resuming a rule whose
+  `next_date` lies before the writer's today writes the first occurrence from that day on as `next_date` too, so the
+  occurrences missed while it was paused are skipped. Updating the template writes that of the newest live
+  occurrence.
 - **What only the server writes:** new participants, the expenses of due recurring expenses, a category's
   `deleted_at`, the budget link's transactions and a transaction's `kasse_expense_id`. A device sets an expense's
   `recurring_expense_id` only to set up a recurring expense from it: to a rule whose `start_date` is the expense's

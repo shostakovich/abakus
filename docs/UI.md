@@ -188,8 +188,12 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   and has no Aufteilung. A new expense is today's, paid by the reader for every active person; the checkmark reads
   "Anlegen", for a saved one "Speichern", which shows its Verlauf (the web's activity entries, newest first, each
   change as old → new with the old one struck through) and ends with "Löschen" as a block of its own, asking the
-  web's "Diese Ausgabe wirklich löschen?". An expense in another currency shows its money read-only with "Betrag
-  und Aufteilung dieser Ausgabe lassen sich bisher nur im Web ändern." Errors stand in red under their field
+  web's "Diese Ausgabe wirklich löschen?". Verlauf starts with "Als wiederkehrend einrichten" (repeat), which asks
+  how often with Wöchentlich, Monatlich and Jährlich, each with its next date and what the server enters or skips
+  "mit der nächsten Synchronisierung", then saves the form and makes the expense as shown the first occurrence; an
+  expense of a recurring one reads "Diese Ausgabe wird automatisch wiederholt." there instead. An expense in another
+  currency shows its money read-only with "Betrag und Aufteilung dieser Ausgabe lassen sich bisher nur im Web
+  ändern." Errors stand in red under their field
 - Salden as on the web: "Saldo pro Person", a row per person (archived ones, "(archiviert)", only while their balance
   is not zero; the reader in semibold) with the name and the balance, green above zero and red below, over a bar to
   either side of a line at zero, its length the web's share of the largest balance; under it the legend "mehr
@@ -223,7 +227,11 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   zero), "Umbenennen" and "Archivieren" as swipes and the context menu, then "Archiviert" with "Zurückholen", and
   the footer that adding a person stays on the web; Kategorien (tag), each with its symbol and number of expenses,
   "Nach oben" and "Nach unten" as swipes from the leading edge, "Umbenennen" and "Archivieren" from the trailing one,
-  all in the context menu, then "Kategorie hinzufügen" and "Archiviert"; Wechselkurse. A new name is typed into an
+  all in the context menu, then "Kategorie hinzufügen" and "Archiviert"; Wiederkehrende Ausgaben (repeat), each with
+  its category's symbol, the title and the template's amount, "Monatlich seit 01.10.2026 · Zahlt Ben" and "Nächster
+  Termin 01.12.2026" or "pausiert", "Pausieren" or "Fortsetzen" as a swipe from the leading edge, "Vorlage
+  aktualisieren" and "Löschen" (asking the web's question) from the trailing one, all in the context menu, under the
+  web's explanation that the due ones show after the next sync; Wechselkurse. A new name is typed into an
   alert; the web's sentence ("„Ben“ archiviert.", "„Ben“ gibt es schon.") stands under the list, red when refused.
   Only a participant changes them
 - Empfänger: the listed payees by initial under compact headers (the initial small and secondary, tight above its
@@ -315,8 +323,9 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   reimbursement a line with its amount and "Als erstattet markieren"
 - Aktivität as on the iPhone under "Wer hat wann was angelegt, geändert oder gelöscht."; a double click opens an
   entry's expense while it lives
-- The settings window (⌘,) holds, beside Sync, the Kasse's Gruppe, Teilnehmer, Kategorien and Wechselkurse as tabs,
-  each a grouped form as on the iPhone with the row's actions as borderless symbol buttons at its trailing edge
+- The settings window (⌘,) holds, beside Sync, the Kasse's Gruppe, Teilnehmer, Kategorien, Wiederkehrende Ausgaben
+  and Wechselkurse as tabs, each a grouped form as on the iPhone with the row's actions as borderless symbol buttons
+  at its trailing edge
 
 ## Register
 

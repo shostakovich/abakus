@@ -4,7 +4,8 @@
     import SwiftUI
 
     /// The expense form as a sheet of grouped rows: the web's fields in its order, "Für wen?" with each person's
-    /// weight and share and the split below, the history of a saved expense, and "Löschen" as a block of its own.
+    /// weight and share and the split below, the history of a saved expense with "Als wiederkehrend einrichten", and
+    /// "Löschen" as a block of its own.
     /// Errors stand in red under their field.
     struct KasseExpenseSheet: View {
         let model: KasseExpensesViewModel
@@ -194,6 +195,14 @@
 
         private var history: some View {
             Section(KasseExpenseForm.historyTitle) {
+                if model.isFormRecurring {
+                    Text(KasseExpensesViewModel.recurringNote).font(.footnote)
+                        .foregroundStyle(ThemeColor.secondaryText)
+                } else {
+                    Button(
+                        KasseExpensesViewModel.makeRecurringTitle, systemImage: KasseRecurringViewModel.symbol,
+                        action: model.makeRecurringClicked)
+                }
                 let entries = model.formHistory
                 if entries.isEmpty {
                     Text(KasseActivityEntry.emptyTitle).foregroundStyle(ThemeColor.secondaryText)

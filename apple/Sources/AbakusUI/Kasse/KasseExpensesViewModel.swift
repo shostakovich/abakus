@@ -70,6 +70,11 @@ enum KasseDeleteChoice: Hashable, Sendable {
     case cancel, delete
 }
 
+enum KasseRecurringChoice: Hashable, Sendable {
+    case cancel
+    case frequency(KasseFrequency)
+}
+
 /// The Kasse's Ausgaben as on the web: the reader's balance, the search with its filters, and the group's expenses
 /// newest first under period headings; "+" adds an expense and an expense opens for changing and deleting.
 @MainActor
@@ -93,6 +98,10 @@ public final class KasseExpensesViewModel {
     nonisolated public static let deleteQuestion = "Diese Ausgabe wirklich löschen?"
     nonisolated public static let deleteDetail =
         "Sie verschwindet aus Liste und Salden; im Aktivitätsprotokoll bleibt sie sichtbar."
+    nonisolated public static let makeRecurringTitle = "Als wiederkehrend einrichten"
+    nonisolated public static let recurringNote =
+        "Diese Ausgabe wird automatisch wiederholt. Verwalten lässt sie sich unter Einstellungen › "
+        + "Wiederkehrende Ausgaben."
 
     @ObservationIgnored private let store: BudgetStore
     @ObservationIgnored private let dialogs: DialogStack
@@ -145,15 +154,105 @@ public final class KasseExpensesViewModel {
         do {
             try store.perform(.saveExpense(form.input(over: kasse.expense(form.expenseId)).get()))
             self.form = nil
-        } catch let error as KasseExpenseError {
+        } catch {
+            refused(error, in: form)
+        }
+    }
+
+    private func refused(_ error: any Error, in form: KasseExpenseForm) {
+        switch error {
+        case let error as KasseExpenseError:
             if let message = error.messages[.expense] {
                 self.form = nil
                 dialogs.show(.message("Die Ausgabe ließ sich nicht sichern.", message))
             } else {
                 form.errors = error.messages
             }
-        } catch {
+        case let error as KasseSettingsError:
+            dialogs.show(.message("Die Ausgabe ließ sich nicht als wiederkehrend einrichten.", error.message))
+        default:
             form.errors = [.expense: error.localizedDescription]
+        }
+    }
+
+    /// Whether the saved expense the form shows belongs to a recurring expense that is not deleted.
+    public var isFormRecurring: Bool {
+        form.flatMap { kasse.expense($0.expenseId) }?.isRecurring ?? false
+    }
+
+    /// "Als wiederkehrend einrichten": asks how often, with each frequency's next date and the occurrences missed
+    /// meanwhile, then saves the form and makes the expense as shown the first occurrence. The server enters the
+    /// others once the device has synced (ADR 0033).
+    public func makeRecurringClicked() {
+        guard let form, !form.isNew, !isFormRecurring else { return }
+        var saved = kasse
+        let input: KasseExpenseInput
+        do {
+            input = try form.input(over: kasse.expense(form.expenseId)).get()
+            try saved.saveExpense(input, stamp: KasseEntryStamp(activityId: "", actorId: nil, at: Date()))
+        } catch {
+            refused(error, in: form)
+            return
+        }
+        guard let expense = saved.expense(form.expenseId) else { return }
+        let previews = saved.recurringPreviews(of: expense.id, today: store.today())
+        dialogs.ask(Self.recurringDialog(expense, previews: previews)) { [weak self] answer in
+            guard let self, case .frequency(let frequency) = answer.choice, self.form === form else { return }
+            do {
+                try store.perform(.saveExpense(input))
+                try store.perform(.makeRecurring(expenseId: expense.id, ruleId: EntityID.createUID(), frequency))
+                self.form = nil
+            } catch {
+                refused(error, in: form)
+            }
+        }
+    }
+
+    static func recurringDialog(_ expense: KasseExpense, previews: [KasseRecurringPreview])
+        -> TaskDialog<KasseRecurringChoice>
+    {
+        let formatter = BudgetFormatter()
+        let title = expense.title.replacingOccurrences(of: "&", with: "&amp;")
+            .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        return TaskDialog(
+            instruction: "„\(title)“ als wiederkehrend einrichten",
+            content: "Die Ausgabe vom \(formatter.dateLong(expense.date)) dient als Vorlage und ist der erste Termin. "
+                + "Weitere Termine werden automatisch mit denselben Angaben eingetragen.",
+            commandLinks: previews.map { preview in
+                .init(
+                    .frequency(preview.frequency), title: preview.frequency.label,
+                    detail: (["Nächster Termin \(formatter.dateLong(preview.nextDate))", note(preview)])
+                        .filter { !$0.isEmpty }.joined(separator: "; "),
+                    isDefault: preview.frequency == .monthly)
+            },
+            buttons: [.init(.cancel, title: "Abbrechen")], dismissal: .cancel)
+    }
+
+    /// What the server enters or skips of the occurrences missed up to today once the device has synced, as the
+    /// web's `RecurringNewLive.note/1` tells it; "" when nothing.
+    static func note(_ preview: KasseRecurringPreview) -> String {
+        [entered(preview), skipped(preview)].compactMap { $0 }.joined(separator: "; ")
+    }
+
+    private static func entered(_ preview: KasseRecurringPreview) -> String? {
+        let entered =
+            "mit der nächsten Synchronisierung eingetragen"
+            + (preview.missed > Kasse.maxPerRun
+                ? " – die ersten \(Kasse.maxPerRun) Termine sofort, der Rest in den Stunden danach" : "")
+        if preview.missed > Kasse.maxMissed { return "mehr als \(Kasse.maxMissed) verpasste Termine werden \(entered)" }
+        return switch preview.missed - preview.existing {
+        case 1: "1 verpasster Termin wird \(entered)"
+        case let new where new > 1: "\(new) verpasste Termine werden \(entered)"
+        default: nil
+        }
+    }
+
+    private static func skipped(_ preview: KasseRecurringPreview) -> String? {
+        let atLeast = preview.missed > Kasse.maxMissed ? "mindestens " : ""
+        return switch preview.existing {
+        case 0: nil
+        case 1: "\(atLeast)1 bereits als Ausgabe vorhandener Termin wird übersprungen"
+        default: "\(atLeast)\(preview.existing) bereits als Ausgabe vorhandene Termine werden übersprungen"
         }
     }
 

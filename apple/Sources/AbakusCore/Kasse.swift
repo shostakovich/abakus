@@ -18,11 +18,13 @@ public struct Kasse: Hashable, Sendable {
     public internal(set) var deletedExpenseIds: Set<String>
     /// Live ones, by currency, the newest first.
     public internal(set) var manualRates: [KasseManualRate]
+    /// Live ones, the active ones first, by next date.
+    public internal(set) var recurringExpenses: [KasseRecurringExpense]
 
     public init(
         groupName: String? = nil, participants: [KasseParticipant] = [], categories: [KasseCategory] = [],
         expenses: [KasseExpense] = [], activities: [KasseActivity] = [], deletedExpenseIds: Set<String> = [],
-        manualRates: [KasseManualRate] = []
+        manualRates: [KasseManualRate] = [], recurringExpenses: [KasseRecurringExpense] = []
     ) {
         storedGroupName = groupName
         self.participants = participants.sorted(by: Self.byName)
@@ -31,6 +33,7 @@ public struct Kasse: Hashable, Sendable {
         self.activities = activities.sorted { $0.id > $1.id }
         self.deletedExpenseIds = deletedExpenseIds
         self.manualRates = manualRates.sorted(by: Self.byCurrencyNewestFirst)
+        self.recurringExpenses = recurringExpenses.sorted(by: Self.byDueDate)
     }
 
     /// The group's name, "Kasse" until somebody names it.
@@ -65,7 +68,10 @@ public struct Kasse: Hashable, Sendable {
             },
             activities: (rows["kasse_activities"] ?? [:]).map { KasseActivity(id: $0.key, row: $0.value) },
             deletedExpenseIds: Set((rows["kasse_expenses"] ?? [:]).filter(\.value.isDeleted).keys),
-            manualRates: live("kasse_manual_rates").compactMap { KasseManualRate(id: $0.key, row: $0.value) })
+            manualRates: live("kasse_manual_rates").compactMap { KasseManualRate(id: $0.key, row: $0.value) },
+            recurringExpenses: live("kasse_recurring_expenses").compactMap {
+                KasseRecurringExpense(id: $0.key, row: $0.value)
+            })
     }
 
     public func expense(_ id: String) -> KasseExpense? {

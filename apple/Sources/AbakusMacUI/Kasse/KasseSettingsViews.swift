@@ -149,6 +149,66 @@ struct KasseCategoriesView: View {
     }
 }
 
+/// Einstellungen › Wiederkehrende Ausgaben on the Mac: the rules, each paused or resumed, its template refreshed or
+/// deleted by its buttons.
+struct KasseRecurringView: View {
+    @Bindable var model: KasseRecurringViewModel
+
+    var body: some View {
+        Form {
+            Section {
+                if model.rows.isEmpty {
+                    Text(KasseRecurringViewModel.emptyTitle).foregroundStyle(.secondary)
+                }
+                ForEach(model.rows) { row in
+                    LabeledContent {
+                        if row.isActive {
+                            Button(KasseRecurringViewModel.pauseTitle, systemImage: "pause") { model.pauseClicked(row) }
+                        } else {
+                            Button(KasseRecurringViewModel.resumeTitle, systemImage: "play") {
+                                model.resumeClicked(row)
+                            }
+                        }
+                        Button(KasseRecurringViewModel.refreshTitle, systemImage: "arrow.clockwise") {
+                            model.refreshClicked(row)
+                        }
+                        Button(KasseRecurringViewModel.deleteTitle, systemImage: "trash") { model.deleteClicked(row) }
+                    } label: {
+                        Label {
+                            Text(verbatim: "\(row.title) · \(row.amountText)")
+                            Text(
+                                verbatim: ([row.frequencyText] + [row.payerText].compactMap { $0 }).joined(
+                                    separator: " · "))
+                            Text(verbatim: row.nextText ?? KasseRecurringViewModel.pausedBadge)
+                        } icon: {
+                            Image(systemName: row.symbol)
+                        }
+                        .labelStyle(.titleAndIcon)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel(row.accessibilityLabel)
+                    }
+                }
+                .labelStyle(.iconOnly)
+                .buttonStyle(.borderless)
+                .disabled(!model.canChange)
+                if let notice = model.notice { KasseSettingsMessage(notice) }
+            } footer: {
+                Text(KasseRecurringViewModel.intro).formFootnote()
+            }
+        }
+        .formStyle(.grouped)
+        .alert(
+            model.deleteQuestion,
+            isPresented: Binding(get: { model.pendingDeletion != nil }, set: { if !$0 { model.cancelDeletion() } })
+        ) {
+            Button(KasseRecurringViewModel.deleteTitle, role: .destructive, action: model.confirmDeletion)
+            Button("Abbrechen", role: .cancel, action: model.cancelDeletion)
+        } message: {
+            Text(KasseRecurringViewModel.deleteDetail)
+        }
+    }
+}
+
 /// A settings page's flash: the web's sentence, red when the Kasse refused the change.
 struct KasseSettingsMessage: View {
     let text: String

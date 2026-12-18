@@ -148,11 +148,7 @@ extension Kasse {
     private mutating func log(
         _ stamp: KasseEntryStamp, _ action: String, _ expense: KasseExpense, _ details: KasseActivityDetails
     ) {
-        let entry = KasseActivity(
-            id: stamp.activityId, actorId: stamp.actorId, action: action, expenseId: expense.id,
-            details: details.json, insertedAt: stamp.at)
-        activities.append(entry)
-        activities.sort { $0.id > $1.id }
+        record(stamp, action, expenseId: expense.id, details)
     }
 
     /// `Abakus.Kasse.Expenses.Expense.changeset/2` with the references the server checks: the expense without its
@@ -182,6 +178,13 @@ extension Kasse {
         }
         if let categoryId = input.categoryId, !categories.contains(where: { $0.id == categoryId }) {
             messages[.category] = "Unbekannte Kategorie."
+        }
+        if let ruleId = expense(input.id)?.recurringExpenseId,
+            expenses.contains(where: {
+                $0.id != input.id && $0.recurringExpenseId == ruleId && $0.date == input.date
+            })
+        {
+            messages[.expense] = "Für diesen Termin gibt es schon eine Ausgabe dieser Wiederholung."
         }
         let euros = input.originalAmount == nil || KasseCurrency.isEuro(input.originalCurrency)
         var cents = SyncFormat.cents(input.amount)

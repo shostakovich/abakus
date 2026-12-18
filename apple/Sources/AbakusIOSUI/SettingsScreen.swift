@@ -41,6 +41,11 @@
                             Label(KasseCategoriesViewModel.title, systemImage: KasseCategoriesViewModel.symbol)
                         }
                         NavigationLink {
+                            KasseRecurringScreen(model: kasse.recurring)
+                        } label: {
+                            Label(KasseRecurringViewModel.title, systemImage: KasseRecurringViewModel.symbol)
+                        }
+                        NavigationLink {
                             KasseRatesScreen(model: kasse.rates)
                         } label: {
                             Label(KasseRatesViewModel.title, systemImage: "dollarsign.arrow.circlepath")

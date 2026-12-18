@@ -3,8 +3,8 @@ import AbakusUI
 import SwiftUI
 
 /// The expense form as the Mac's form sheet: the web's fields in its order, each error under its field, "Für wen?"
-/// as checkboxes with each weight and share, the history of a saved expense, and "Löschen" on the left of the
-/// footer.
+/// as checkboxes with each weight and share, the history of a saved expense with "Als wiederkehrend einrichten", and
+/// "Löschen" on the left of the footer.
 struct KasseExpenseSheet: View {
     let model: KasseExpensesViewModel
     @Bindable var form: KasseExpenseForm
@@ -199,6 +199,13 @@ struct KasseExpenseSheet: View {
 
     private var history: some View {
         Section(KasseExpenseForm.historyTitle) {
+            if model.isFormRecurring {
+                Text(KasseExpensesViewModel.recurringNote).formFootnote()
+            } else {
+                Button(
+                    KasseExpensesViewModel.makeRecurringTitle, systemImage: KasseRecurringViewModel.symbol,
+                    action: model.makeRecurringClicked)
+            }
             let entries = model.formHistory
             if entries.isEmpty {
                 Text(KasseActivityEntry.emptyTitle).foregroundStyle(.secondary)

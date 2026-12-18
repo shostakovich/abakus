@@ -25,6 +25,12 @@ public enum KasseCommand: Hashable, Sendable {
     case moveCategory(id: String, KasseCategoryMove)
     case archiveCategory(id: String)
     case reactivateCategory(id: String)
+    /// A live expense becomes the first occurrence of a new rule, by the id the caller gives it.
+    case makeRecurring(expenseId: String, ruleId: String, KasseFrequency)
+    case pauseRecurring(id: String)
+    case resumeRecurring(id: String)
+    case refreshRecurringTemplate(id: String)
+    case deleteRecurring(id: String)
 }
 
 @MainActor
@@ -131,6 +137,8 @@ public final class BudgetStore: BudgetStoring {
         case .renameGroup, .renameParticipant, .archiveParticipant, .reactivateParticipant, .addCategory,
             .renameCategory, .moveCategory, .archiveCategory, .reactivateCategory:
             try updated.changeSettings(command, stamp: stamp)
+        case .makeRecurring, .pauseRecurring, .resumeRecurring, .refreshRecurringTemplate, .deleteRecurring:
+            try updated.changeRecurring(command, today: today(), stamp: stamp)
         }
         guard updated != kasse else { return }
         kasse = updated

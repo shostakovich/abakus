@@ -1,6 +1,6 @@
 import Foundation
 
-/// Why the Kasse refuses a change of its settings, in the server's words.
+/// Why the Kasse refuses a change of its settings or its recurring expenses, in the server's words.
 public struct KasseSettingsError: Error, Hashable, Sendable, LocalizedError {
     public var message: String
 
@@ -190,16 +190,23 @@ extension Kasse {
         case .moveCategory(let id, let move): try moveCategory(id: id, move, stamp: stamp)
         case .archiveCategory(let id): try archiveCategory(id: id, stamp: stamp)
         case .reactivateCategory(let id): try reactivateCategory(id: id, stamp: stamp)
-        case .saveExpense, .deleteExpense, .putManualRate, .deleteManualRate: return
+        default: return
         }
     }
 
     /// `Abakus.Kasse.Activities.log_settings/2`.
     mutating func logSettings(_ stamp: KasseEntryStamp, _ text: String) {
+        record(stamp, "settings_updated", expenseId: nil, KasseActivityDetails(text: text))
+    }
+
+    /// `Abakus.Kasse.Activities.log/4`: the entry the change is written with.
+    mutating func record(
+        _ stamp: KasseEntryStamp, _ action: String, expenseId: String?, _ details: KasseActivityDetails
+    ) {
         activities.append(
             KasseActivity(
-                id: stamp.activityId, actorId: stamp.actorId, action: "settings_updated", expenseId: nil,
-                details: KasseActivityDetails(text: text).json, insertedAt: stamp.at))
+                id: stamp.activityId, actorId: stamp.actorId, action: action, expenseId: expenseId,
+                details: details.json, insertedAt: stamp.at))
         activities.sort { $0.id > $1.id }
     }
 }

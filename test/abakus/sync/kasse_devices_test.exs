@@ -414,6 +414,62 @@ defmodule Abakus.Sync.KasseDevicesTest do
       assert Repo.get!(Expense, occurrence).recurring_expense_id == nil
       SyncDevice.assert_converged(iphone, Expense, occurrence)
     end
+
+    test "paused, resumed offline and deleted enters only what fell due since the resume", c do
+      {"kasse_recurring_expenses", id, fields} = rule(c, "2026-09-09", "2026-10-09")
+
+      iphone =
+        c.iphone
+        |> SyncDevice.write(
+          [
+            {"kasse_recurring_expenses", id, %{fields | active: false}}
+            | rent(c, c.rent, "2026-09-09")
+          ],
+          at(1)
+        )
+        |> SyncDevice.push()
+
+      assert occurrences(c.rule) == [~D[2026-09-09]]
+
+      iphone =
+        iphone
+        |> SyncDevice.edit(
+          "kasse_recurring_expenses",
+          c.rule,
+          %{active: true, next_date: "2026-11-09"},
+          at(2)
+        )
+        |> SyncDevice.sync()
+
+      assert occurrences(c.rule) == [~D[2026-09-09], ~D[2026-11-09]]
+      assert %{active: true, next_date: ~D[2026-12-09]} = Repo.get!(RecurringExpense, c.rule)
+      SyncDevice.assert_converged(iphone, RecurringExpense, c.rule)
+
+      iphone =
+        iphone
+        |> SyncDevice.edit(
+          "kasse_recurring_expenses",
+          c.rule,
+          %{deleted_at: "2026-11-10T09:03:00.000000Z"},
+          at(3)
+        )
+        |> SyncDevice.sync()
+
+      assert Recurring.list_rules(Scope.system()) == []
+
+      refute Expense.recurring?(Expenses.get_expense(Scope.system(), c.rent))
+
+      SyncDevice.assert_converged(iphone, RecurringExpense, c.rule)
+    end
+
+    defp occurrences(rule) do
+      Repo.all(
+        from e in Expense,
+          where: e.recurring_expense_id == ^rule,
+          order_by: e.date,
+          select: e.date
+      )
+    end
   end
 
   test "a device's new template of a recurring expense replaces the old one whole", %{h: h} do

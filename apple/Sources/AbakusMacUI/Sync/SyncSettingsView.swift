@@ -31,6 +31,9 @@ public struct SettingsView: View {
                 Tab(KasseCategoriesViewModel.title, systemImage: KasseCategoriesViewModel.symbol) {
                     KasseCategoriesView(model: kasse.categories).frame(height: 560)
                 }
+                Tab(KasseRecurringViewModel.title, systemImage: KasseRecurringViewModel.symbol) {
+                    KasseRecurringView(model: kasse.recurring).frame(height: 480)
+                }
                 Tab(KasseRatesViewModel.title, systemImage: "dollarsign.arrow.circlepath") {
                     KasseRatesView(model: kasse.rates).frame(height: 560)
                 }

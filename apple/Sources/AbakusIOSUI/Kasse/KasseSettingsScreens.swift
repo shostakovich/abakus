@@ -188,6 +188,89 @@
         }
     }
 
+    /// Einstellungen › Wiederkehrende Ausgaben on the iPhone and the iPad: the rules, paused or resumed by a swipe from
+    /// the leading edge, the template refreshed and deleted by one from the trailing edge, all in the context menu.
+    struct KasseRecurringScreen: View {
+        @Bindable var model: KasseRecurringViewModel
+
+        var body: some View {
+            Form {
+                Section {
+                    if model.rows.isEmpty {
+                        Text(KasseRecurringViewModel.emptyTitle).foregroundStyle(ThemeColor.secondaryText)
+                    }
+                    ForEach(model.rows) { row in
+                        label(row)
+                            .swipeActions(edge: .leading) {
+                                if model.canChange { activity(row) }
+                            }
+                            .swipeActions {
+                                if model.canChange { changes(row) }
+                            }
+                            .contextMenu {
+                                if model.canChange {
+                                    activity(row)
+                                    changes(row)
+                                }
+                            }
+                    }
+                    if let notice = model.notice { KasseSettingsMessage(notice) }
+                } footer: {
+                    Text(KasseRecurringViewModel.intro)
+                }
+            }
+            .readableListWidth()
+            .navigationTitle(KasseRecurringViewModel.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .scrollsUnderDock()
+            .alert(
+                model.deleteQuestion,
+                isPresented: Binding(get: { model.pendingDeletion != nil }, set: { if !$0 { model.cancelDeletion() } })
+            ) {
+                Button(KasseRecurringViewModel.deleteTitle, role: .destructive, action: model.confirmDeletion)
+                Button("Abbrechen", role: .cancel, action: model.cancelDeletion)
+            } message: {
+                Text(KasseRecurringViewModel.deleteDetail)
+            }
+        }
+
+        private func label(_ row: KasseRecurringRow) -> some View {
+            HStack(alignment: .firstTextBaseline, spacing: 12) {
+                Image(systemName: row.symbol).foregroundStyle(ThemeColor.accent)
+                VStack(alignment: .leading, spacing: 2) {
+                    HStack(alignment: .firstTextBaseline) {
+                        Text(verbatim: row.title)
+                        Spacer(minLength: 8)
+                        Text(verbatim: row.amountText).monospacedDigit().fontWeight(.semibold)
+                    }
+                    Text(verbatim: ([row.frequencyText] + [row.payerText].compactMap { $0 }).joined(separator: " · "))
+                        .font(.subheadline).foregroundStyle(ThemeColor.secondaryText)
+                    Text(verbatim: row.nextText ?? KasseRecurringViewModel.pausedBadge)
+                        .font(.subheadline).foregroundStyle(ThemeColor.secondaryText)
+                }
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(row.accessibilityLabel)
+        }
+
+        @ViewBuilder
+        private func activity(_ row: KasseRecurringRow) -> some View {
+            if row.isActive {
+                Button(KasseRecurringViewModel.pauseTitle, systemImage: "pause") { model.pauseClicked(row) }
+            } else {
+                Button(KasseRecurringViewModel.resumeTitle, systemImage: "play") { model.resumeClicked(row) }
+            }
+        }
+
+        @ViewBuilder
+        private func changes(_ row: KasseRecurringRow) -> some View {
+            Button(KasseRecurringViewModel.refreshTitle, systemImage: "arrow.clockwise") { model.refreshClicked(row) }
+            Button(KasseRecurringViewModel.deleteTitle, systemImage: "trash", role: .destructive) {
+                model.deleteClicked(row)
+            }
+        }
+    }
+
     /// A settings page's flash: the web's sentence, red when the Kasse refused the change.
     struct KasseSettingsMessage: View {
         let text: String

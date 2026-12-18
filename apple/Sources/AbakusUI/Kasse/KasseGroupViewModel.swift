@@ -8,12 +8,14 @@ public struct KasseSettingsModels {
     public let group: KasseGroupViewModel
     public let participants: KasseParticipantsViewModel
     public let categories: KasseCategoriesViewModel
+    public let recurring: KasseRecurringViewModel
     public let rates: KasseRatesViewModel
 
     public init(store: BudgetStore) {
         group = KasseGroupViewModel(store: store)
         participants = KasseParticipantsViewModel(store: store)
         categories = KasseCategoriesViewModel(store: store)
+        recurring = KasseRecurringViewModel(store: store)
         rates = KasseRatesViewModel(store: store)
     }
 }
