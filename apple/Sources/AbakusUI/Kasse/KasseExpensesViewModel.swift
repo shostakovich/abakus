@@ -212,10 +212,10 @@ public final class KasseExpensesViewModel {
     public func makeRecurringClicked() {
         guard let form, !form.isNew, !isFormRecurring, canAddExpense else { return }
         var saved = kasse
-        let input: KasseExpenseInput
         do {
-            input = try form.input(over: kasse.expense(form.expenseId)).get()
-            try saved.saveExpense(input, stamp: KasseEntryStamp(activityId: "", actorId: nil, at: Date()))
+            try saved.saveExpense(
+                form.input(over: kasse.expense(form.expenseId)).get(),
+                stamp: KasseEntryStamp(activityId: "", actorId: nil, at: Date()))
         } catch {
             refused(error, in: form)
             return
@@ -226,6 +226,7 @@ public final class KasseExpensesViewModel {
             guard let self, case .frequency(let frequency) = answer.choice, self.form === form, canAddExpense
             else { return }
             do {
+                let input = try form.input(over: kasse.expense(form.expenseId)).get()
                 try store.perform(.saveExpense(input, budgetAccount: form.budgetAccountChoice))
                 try store.perform(.makeRecurring(expenseId: expense.id, ruleId: EntityID.createUID(), frequency))
                 self.form = nil

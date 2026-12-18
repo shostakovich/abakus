@@ -382,6 +382,28 @@ import Testing
                 ]) == ["kasse_expenses.title"])
     }
 
+    @Test func makingRecurringKeepsWhatASyncChangedWhileTheQuestionWasOpen() throws {
+        let database = try hotelDatabase()
+        let store = try BudgetStore.open(database, today: { Self.today })
+        let dialogs = DialogStack()
+        let model = KasseExpensesViewModel(store: store, dialogs: dialogs)
+        model.expenseClicked(Self.hotel)
+        try #require(model.form).title = "Hotel am See"
+        model.makeRecurringClicked()
+
+        try store.receive([
+            SyncMessage(
+                table: "kasse_expenses", rowId: Self.hotel, column: "notes", value: .text("Mit Frühstück"),
+                clock: "2026-11-06T09:00:00.000Z-0000-web")
+        ])
+        try #require(dialogs.presented.last).answer(KasseRecurringChoice.frequency(.monthly))
+
+        let hotel = try #require(store.kasse.expense(Self.hotel))
+        #expect([hotel.title, hotel.notes] == ["Hotel am See", "Mit Frühstück"])
+        #expect(hotel.isRecurring)
+        #expect(!(try database.outbox().contains { $0.table == "kasse_expenses" && $0.column == "notes" }))
+    }
+
     @Test func nothingIsWrittenOnceTheDeviceNoLongerEntersExpenses() throws {
         model.expenseClicked(Self.hotel)
         model.deleteClicked()
