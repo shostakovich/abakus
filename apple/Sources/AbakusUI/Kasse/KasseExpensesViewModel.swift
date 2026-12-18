@@ -239,8 +239,7 @@ public final class KasseExpensesViewModel {
         -> TaskDialog<KasseRecurringChoice>
     {
         let formatter = BudgetFormatter()
-        let title = expense.title.replacingOccurrences(of: "&", with: "&amp;")
-            .replacingOccurrences(of: "<", with: "&lt;").replacingOccurrences(of: ">", with: "&gt;")
+        let title = TaskDialog<MessageChoice>.escaped(expense.title)
         return TaskDialog(
             instruction: "„\(title)“ als wiederkehrend einrichten",
             content: "Die Ausgabe vom \(formatter.dateLong(expense.date)) dient als Vorlage und ist der erste Termin. "

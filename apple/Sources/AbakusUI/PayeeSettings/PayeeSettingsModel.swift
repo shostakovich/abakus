@@ -213,12 +213,7 @@ public final class PayeeSettingsModel: Identifiable {
     }
 
     public var renameIfLabel: String {
-        "Importierte Buchungen in <b>\(Self.escaped(selectedPayeeName))</b> umbenennen, wenn der Empfänger:"
-    }
-
-    static func escaped(_ text: String) -> String {
-        text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
-            .replacingOccurrences(of: ">", with: "&gt;")
+        "Importierte Buchungen in <b>\(TaskDialog<MessageChoice>.escaped(selectedPayeeName))</b> umbenennen, wenn der Empfänger:"
     }
 
     private func categoryDisplay(_ categoryId: String?) -> String {
@@ -423,12 +418,12 @@ public final class PayeeSettingsModel: Identifiable {
                     buttons: [.init(.close, title: "OK", isDefault: true)], dismissal: .close))
             return
         }
-        let name = Self.escaped(payee.name)
+        let name = TaskDialog<MessageChoice>.escaped(payee.name)
         let instruction =
             preview.transactionCount == 1
             ? "Bei 1 Buchung wird der Empfänger in „\(name)“ umbenannt:"
             : "Bei \(preview.transactionCount) Buchungen wird der Empfänger in „\(name)“ umbenannt:"
-        let names = preview.payeeNames.map { "„\(Self.escaped($0))“" }.joined(separator: ", ")
+        let names = preview.payeeNames.map { "„\(TaskDialog<MessageChoice>.escaped($0))“" }.joined(separator: ", ")
         let payeeId = payee.id
         dialogs.ask(
             TaskDialog<RenameTransactionsChoice>(
