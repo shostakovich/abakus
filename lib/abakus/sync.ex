@@ -2,11 +2,14 @@ defmodule Abakus.Sync do
   @moduledoc """
   The one write path of the synced tables (ADR 0024, `sync/PROTOCOL.md`).
 
-  A write of the Ledger or the budget runs in `write/1` and changes rows only through `insert/2`, `update/2`,
-  `update_all/3` and `delete_all/2`, which keep each row's fields before it changes. When the write is done, still
-  in its database transaction, every changed field becomes a message with the server's clock, one clock for the
-  whole write, so a transfer's sides or a split's parts win or lose together. Rows are never removed: deleting
-  sets `deleted_at`.
+  A write of the Ledger, the budget or the Kasse runs in `write/1` and changes rows only through `insert/2`,
+  `update/2`, `update_all/3` and `delete_all/2`, which keep each row's fields before it changes. When the write is
+  done, still in its database transaction, every changed field becomes a message with the server's clock, one clock
+  for the whole write, so a transfer's sides or a split's parts win or lose together. Rows are never removed:
+  deleting sets `deleted_at`.
+
+  A message of the user's tables belongs to the row's user, one of the Kasse's to the group (no user, ADR 0033): an
+  active participant reads the group's messages beside their own.
 
   `apply_messages/3` takes another device's messages in one database transaction (`Abakus.Sync.Incoming`) and
   tells the owner's LiveViews over PubSub (`subscribe/1`); `rewrite/3` writes fields a device may not change again,
@@ -14,7 +17,7 @@ defmodule Abakus.Sync do
   hears of new ones once they have committed, the server's and the devices' (`subscribe_messages/1`).
   """
 
-  import Ecto.Query, only: [from: 2]
+  import Ecto.Query, only: [from: 2, dynamic: 2]
 
   alias Abakus.{LocalTime, Repo}
   alias Abakus.Sync.{Clock, FieldClock, Incoming, Message, Tables}
@@ -220,11 +223,14 @@ defmodule Abakus.Sync do
   defp changed?(before, column, value), do: Map.fetch!(before, column) != value
 
   defp owners(schema, rows) do
-    case Tables.parent(schema) do
-      nil ->
+    case {Tables.group?(schema), Tables.parent(schema)} do
+      {true, _parent} ->
+        Map.new(rows, &{&1.id, nil})
+
+      {false, nil} ->
         Map.new(rows, &{&1.id, &1.user_id})
 
-      {parent, key} ->
+      {false, {parent, key}} ->
         parent_ids = rows |> Enum.map(&Map.fetch!(&1, key)) |> Enum.uniq()
 
         users =
@@ -303,28 +309,40 @@ defmodule Abakus.Sync do
   @doc "Subscribes to `{:synced, device}`, sent when another device's messages changed the user's budget."
   def subscribe(%Scope{user: %{id: id}}), do: Phoenix.PubSub.subscribe(Abakus.PubSub, topic(id))
 
-  @doc "Subscribes to `{:written, writer}`, sent when the server or a device stored messages of the user."
-  def subscribe_messages(%Scope{user: %{id: id}}),
-    do: Phoenix.PubSub.subscribe(Abakus.PubSub, written_topic(id))
+  @doc """
+  Subscribes to `{:written, writer}`, sent when the server or a device stored messages of the user, or of the group
+  for an active participant.
+  """
+  def subscribe_messages(%Scope{} = scope),
+    do: for(topic <- written_topics(scope), do: Phoenix.PubSub.subscribe(Abakus.PubSub, topic))
 
-  def unsubscribe_messages(%Scope{user: %{id: id}}),
-    do: Phoenix.PubSub.unsubscribe(Abakus.PubSub, written_topic(id))
+  def unsubscribe_messages(%Scope{} = scope),
+    do: for(topic <- written_topics(scope), do: Phoenix.PubSub.unsubscribe(Abakus.PubSub, topic))
+
+  defp written_topics(%Scope{user: %{id: id}} = scope),
+    do: [written_topic(id) | if(group?(scope), do: [written_topic(nil)], else: [])]
 
   defp tell_written(user_id, writer),
     do: Phoenix.PubSub.broadcast(Abakus.PubSub, written_topic(user_id), {:written, writer})
 
   defp topic(user_id), do: "sync:#{user_id}"
+  defp written_topic(nil), do: "sync:group:written"
   defp written_topic(user_id), do: "sync:#{user_id}:written"
 
+  @doc "Whether the scope reads the group's messages and rows: an active participant's."
+  def group?(%Scope{participant: participant}),
+    do: participant != nil and participant.archived_at == nil
+
   @doc """
-  The user's messages after `cursor` that another device than `device` wrote, reading at most `limit` messages of
-  all devices: `{messages, cursor, more?}`, with the cursor of the last message read.
+  The messages the scope reads after `cursor` that another device than `device` wrote, reading at most `limit`
+  messages of all devices: `{messages, cursor, more?}`, with the cursor of the last message read.
   """
-  def pull(%Scope{user: %{id: user_id}}, cursor, device, limit) do
+  def pull(%Scope{} = scope, cursor, device, limit) do
     read =
       Repo.all(
         from m in Message,
-          where: m.user_id == ^user_id and m.id > ^cursor,
+          where: ^readable(scope),
+          where: m.id > ^cursor,
           order_by: m.id,
           limit: ^(limit + 1)
       )
@@ -335,12 +353,18 @@ defmodule Abakus.Sync do
     {Enum.reject(read, &(&1.device == device)), if(last, do: last.id, else: cursor), rest != []}
   end
 
-  @doc "Every synced row of the user with its fields' clocks, and the cursor (`Abakus.Sync.Snapshot`)."
+  @doc "Every synced row the scope reads, with its fields' clocks, and the cursor (`Abakus.Sync.Snapshot`)."
   defdelegate snapshot(scope), to: Abakus.Sync.Snapshot, as: :take
 
-  @doc "The number of the user's newest message, 0 for none."
-  def cursor(%Scope{user: %{id: user_id}}),
-    do: Repo.one(from m in Message, where: m.user_id == ^user_id, select: coalesce(max(m.id), 0))
+  @doc "The number of the newest message the scope reads, 0 for none."
+  def cursor(%Scope{} = scope),
+    do: Repo.one(from m in Message, where: ^readable(scope), select: coalesce(max(m.id), 0))
+
+  defp readable(%Scope{user: %{id: user_id}} = scope) do
+    if group?(scope),
+      do: dynamic([m], m.user_id == ^user_id or is_nil(m.user_id)),
+      else: dynamic([m], m.user_id == ^user_id)
+  end
 
   defp in_chunks(values, query), do: values |> Enum.chunk_every(1000) |> Enum.flat_map(query)
 end

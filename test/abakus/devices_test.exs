@@ -6,6 +6,7 @@ defmodule Abakus.DevicesTest do
 
   alias Abakus.{Devices, Users, UsersFixtures}
   alias Abakus.Devices.Device
+  alias Abakus.Kasse.Participants
   alias Abakus.Users.{Scope, UserToken}
 
   setup do
@@ -41,6 +42,20 @@ defmodule Abakus.DevicesTest do
                Devices.authorize(c.scope, client(), " ", challenge(verifier()))
 
       assert Repo.all(Device) == []
+    end
+  end
+
+  describe "authenticate/1" do
+    test "gives the scope with the user's active participant", c do
+      {:ok, participant} =
+        Participants.create_participant(Scope.system(), %{name: "Anna", email: c.scope.user.email})
+
+      verifier = verifier()
+      {:ok, code} = Devices.authorize(c.scope, client(), "MacBook", challenge(verifier))
+      {:ok, %{access_token: access}} = Devices.exchange_code(client().id, code, verifier)
+
+      assert {:ok, %Scope{participant: %{id: id}}, %Device{}} = Devices.authenticate(access)
+      assert id == participant.id
     end
   end
 

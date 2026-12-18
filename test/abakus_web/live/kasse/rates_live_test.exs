@@ -12,6 +12,7 @@ defmodule AbakusWeb.Kasse.RatesLiveTest do
   alias Abakus.{ExchangeRates, FakeExchangeRateSource, LocalTime}
   alias Abakus.ExchangeRates.ExchangeRate
   alias Abakus.Kasse.Rates
+  alias Abakus.Users.Scope
 
   setup %{conn: conn} do
     h = household()
@@ -69,7 +70,7 @@ defmodule AbakusWeb.Kasse.RatesLiveTest do
 
     assert flash(view, :info) == "Manueller Kurs für USD gelöscht."
     refute has_element?(view, "#manual-rates")
-    assert ExchangeRates.list_manual_rates() == []
+    assert Rates.list_manual_rates(Scope.system()) == []
   end
 
   test "keeps the typed values with the errors", %{conn: conn} do
@@ -92,7 +93,7 @@ defmodule AbakusWeb.Kasse.RatesLiveTest do
              ["Bitte einen dreistelligen Währungscode angeben (z. B. USD)."]
 
     assert texts(view, "#rate_rate-error-0") == ["Der Kurs muss größer als 0 sein."]
-    assert ExchangeRates.list_manual_rates() == []
+    assert Rates.list_manual_rates(Scope.system()) == []
   end
 
   test "a rate deleted meanwhile", %{conn: conn, h: h} do

@@ -3,8 +3,8 @@ defmodule Abakus.Sync.Incoming do
   Applies a device's messages (`sync/PROTOCOL.md`) in one database transaction, foreign keys checked at its end so
   rows may come in any order; a push that leaves a row pointing at none is refused whole, and so is one with a clock
   more than five minutes ahead of the server's time, as that clock would outrun every other writer's. Messages for
-  tables or columns the server does not sync are ignored, and so is one already stored with the same clock for the
-  same field. The rest are stored; a message for a row of another user, or pointing at one, is dropped. A message
+  tables or columns the server does not sync, or for the group's tables, which only the server writes so far, are
+  ignored, and so is one already stored with the same clock for the same field. The rest are stored; a message for a row of another user, or pointing at one, is dropped. A message
   changes its field when its clock is newer than the field's, unless the field is not the device's to change
   (`Abakus.Sync.Authority`); a row that does not exist yet is created with the fields its messages bring and belongs
   to the scope's user.
@@ -104,7 +104,7 @@ defmodule Abakus.Sync.Incoming do
     with :ok <- check_clock(clock, device, latest),
          {:ok, row_id} <- parse_row_id(row_id) do
       known(
-        Tables.schema(table),
+        device_schema(table),
         column,
         %{row_id: row_id, clock: clock, device: device},
         value
@@ -132,6 +132,11 @@ defmodule Abakus.Sync.Incoming do
       {:ok, id} -> {:ok, id}
       :error -> {:error, {:invalid_row_id, row_id}}
     end
+  end
+
+  defp device_schema(table) do
+    schema = Tables.schema(table)
+    if schema && not Tables.group?(schema), do: schema
   end
 
   defp known(nil = _schema, _column, _origin, _value), do: {:ok, nil}

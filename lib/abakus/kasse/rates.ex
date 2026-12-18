@@ -4,8 +4,11 @@ defmodule Abakus.Kasse.Rates do
   manual rates is logged. The functions take the caller's scope.
   """
 
-  alias Abakus.{ExchangeRates, Format, LocalTime, Money, Repo}
+  import Ecto.Query
+
+  alias Abakus.{ExchangeRates, Format, LocalTime, Money, Repo, Sync}
   alias Abakus.Kasse.{Access, Activities}
+  alias Abakus.Kasse.Rates.ManualRate
   alias Abakus.Users.Scope
 
   @lookback_days 10
@@ -37,28 +40,64 @@ defmodule Abakus.Kasse.Rates do
   end
 
   defp lookup(code, date) do
-    case ExchangeRates.newest(code, :manual, date) ||
-           ExchangeRates.newest(code, :ecb, date, not_before: Date.add(date, -@lookback_days)) do
-      nil ->
-        {:error, :no_rate}
-
-      rate ->
-        {:ok,
-         %{
-           currency: code,
-           date: rate.date,
-           source: rate.source,
-           rate: Decimal.to_float(rate.rate)
-         }}
+    case newest_manual(code, date) do
+      nil -> ecb(code, date)
+      rate -> found(rate, :manual)
     end
   end
+
+  defp ecb(code, date) do
+    case ExchangeRates.newest(code, date, not_before: Date.add(date, -@lookback_days)) do
+      nil -> {:error, :no_rate}
+      rate -> found(rate, :ecb)
+    end
+  end
+
+  defp found(rate, source),
+    do:
+      {:ok,
+       %{
+         currency: rate.currency,
+         date: rate.date,
+         source: source,
+         rate: Decimal.to_float(rate.rate)
+       }}
+
+  defp newest_manual(code, date) do
+    Repo.one(
+      from r in live(),
+        where: r.currency == ^code and r.date <= ^date,
+        order_by: [desc: r.date],
+        limit: 1
+    )
+  end
+
+  defp live, do: from(r in ManualRate, where: is_nil(r.deleted_at))
+
+  @doc "The manual rates by currency, the newest first."
+  @spec list_manual_rates(Scope.t()) :: [ManualRate.t()]
+  def list_manual_rates(%Scope{} = scope) do
+    Access.check!(scope)
+    Repo.all(from r in live(), order_by: [r.currency, desc: r.date])
+  end
+
+  @doc "The currencies that have an ECB or a manual rate, for choosing one."
+  @spec list_currencies(Scope.t()) :: [String.t()]
+  def list_currencies(%Scope{} = scope) do
+    Access.check!(scope)
+    manual = Repo.all(from r in live(), distinct: true, select: r.currency)
+    Enum.sort(Enum.uniq(ExchangeRates.list_currencies() ++ manual))
+  end
+
+  @doc "A changeset for the manual rate form."
+  def change_manual_rate(attrs \\ %{}), do: ManualRate.changeset(%ManualRate{}, attrs)
 
   @doc "Saves a manual rate for a currency from a date on, replacing one of the same day; logged."
   def put_manual_rate(%Scope{} = scope, attrs) do
     actor_id = Access.actor_id!(scope)
 
-    Repo.transact(fn ->
-      with {:ok, rate} <- ExchangeRates.put_manual_rate(attrs),
+    Sync.write(fn ->
+      with {:ok, rate} <- put(change_manual_rate(attrs)),
            {:ok, _activity} <-
              Activities.log_settings(
                actor_id,
@@ -70,18 +109,42 @@ defmodule Abakus.Kasse.Rates do
     end)
   end
 
+  defp put(%Ecto.Changeset{valid?: true} = changeset) do
+    case Repo.get(ManualRate, Ecto.Changeset.get_field(changeset, :id)) do
+      nil ->
+        Sync.insert(changeset)
+
+      stored ->
+        stored
+        |> Ecto.Changeset.change(
+          rate: Ecto.Changeset.get_field(changeset, :rate),
+          deleted_at: nil
+        )
+        |> Sync.update()
+    end
+  end
+
+  defp put(changeset), do: Ecto.Changeset.apply_action(changeset, :insert)
+
   @doc "Deletes the manual rate of a currency from a date on, logged; the ECB rates stay."
   def delete_manual_rate(%Scope{} = scope, currency, date) do
     actor_id = Access.actor_id!(scope)
     currency = Money.normalize_currency(currency)
 
-    Repo.transact(fn ->
-      with :ok <- ExchangeRates.delete_manual_rate(currency, date) do
+    Sync.write(fn ->
+      with :ok <- delete(currency, date) do
         Activities.log_settings(
           actor_id,
           "Manueller Kurs für #{currency} ab #{Format.date(date)} gelöscht"
         )
       end
     end)
+  end
+
+  defp delete(currency, date) do
+    case Sync.delete_all(from r in ManualRate, where: r.currency == ^currency and r.date == ^date) do
+      {0, _} -> {:error, :not_found}
+      {_deleted, _} -> :ok
+    end
   end
 end

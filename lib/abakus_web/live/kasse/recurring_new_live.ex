@@ -168,7 +168,7 @@ defmodule AbakusWeb.Kasse.RecurringNewLive do
           <:item label="Erster Termin">{Format.date(@expense.date)}</:item>
         </.description_list>
 
-        <div :if={@expense.recurring_expense_id} id="recurring-exists" class="mt-8">
+        <div :if={Expense.recurring?(@expense)} id="recurring-exists" class="mt-8">
           <p>Diese Ausgabe gehört schon zu einer wiederkehrenden Ausgabe.</p>
           <.button navigate={~p"/settings/kasse/recurring"} class="mt-3">
             Zu den wiederkehrenden Ausgaben
@@ -176,7 +176,7 @@ defmodule AbakusWeb.Kasse.RecurringNewLive do
         </div>
 
         <.form
-          :if={!@expense.recurring_expense_id}
+          :if={!Expense.recurring?(@expense)}
           for={@form}
           id="recurring-form"
           phx-submit="create"

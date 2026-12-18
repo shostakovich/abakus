@@ -1,15 +1,15 @@
 defmodule Abakus.ExchangeRates do
   @moduledoc """
-  Exchange rates as quoted: 1 EUR = rate × currency. The daily job loads the ECB reference rates;
-  manual rates are entered by hand. Every area looks them up by its own rule.
+  The ECB reference rates as quoted: 1 EUR = rate × currency, loaded by the daily job. Every area looks them up by its
+  own rule; the Kasse's manual rates are its own (`Abakus.Kasse.Rates`).
   """
 
   import Ecto.Query, warn: false
 
   require Logger
 
-  alias Abakus.{Currency, Repo}
   alias Abakus.ExchangeRates.{ExchangeRate, Run}
+  alias Abakus.Repo
 
   @first_date ~D[1999-01-04]
   @topic "exchange_rates"
@@ -119,14 +119,14 @@ defmodule Abakus.ExchangeRates do
   def last_date, do: Repo.one(from r in ecb(), select: max(r.date))
 
   @doc """
-  The newest rate of `currency` from `source` on or before `date`, nil without one. Option
-  `:not_before` limits how old it may be.
+  The newest ECB rate of `currency` on or before `date`, nil without one. Option `:not_before` limits how old it may
+  be.
   """
-  @spec newest(String.t(), :ecb | :manual, Date.t(), keyword()) :: ExchangeRate.t() | nil
-  def newest(currency, source, date, opts \\ []) do
+  @spec newest(String.t(), Date.t(), keyword()) :: ExchangeRate.t() | nil
+  def newest(currency, date, opts \\ []) do
     query =
-      from r in ExchangeRate,
-        where: r.currency == ^currency and r.source == ^source and r.date <= ^date,
+      from r in ecb(),
+        where: r.currency == ^currency and r.date <= ^date,
         order_by: [desc: r.date],
         limit: 1
 
@@ -168,39 +168,12 @@ defmodule Abakus.ExchangeRates do
     )
   end
 
-  @doc "The currencies that have a rate, for choosing one."
+  @doc "The currencies that have an ECB rate."
   @spec list_currencies() :: [String.t()]
   def list_currencies,
-    do: Repo.all(from r in ExchangeRate, distinct: true, select: r.currency, order_by: r.currency)
-
-  @doc "The manual rates by currency, the newest first."
-  @spec list_manual_rates() :: [ExchangeRate.t()]
-  def list_manual_rates,
-    do: Repo.all(from r in manual(), order_by: [r.currency, desc: r.date])
-
-  @doc "A changeset for the manual rate form."
-  def change_manual_rate(attrs \\ %{}), do: ExchangeRate.manual_changeset(%ExchangeRate{}, attrs)
-
-  @doc "Saves a manual rate for a currency from a date on, replacing one of the same day."
-  def put_manual_rate(attrs) do
-    Repo.insert(change_manual_rate(attrs),
-      on_conflict: {:replace, [:rate]},
-      conflict_target: [:currency, :source, :date]
-    )
-  end
-
-  @doc "Deletes the manual rate of a currency from a date on; the ECB rates stay."
-  def delete_manual_rate(currency, date) do
-    currency = Currency.normalize(currency)
-
-    case Repo.delete_all(from r in manual(), where: r.currency == ^currency and r.date == ^date) do
-      {0, _} -> {:error, :not_found}
-      {_deleted, _} -> :ok
-    end
-  end
+    do: Repo.all(from r in ecb(), distinct: true, select: r.currency, order_by: r.currency)
 
   defp ecb, do: from(r in ExchangeRate, where: r.source == :ecb)
-  defp manual, do: from(r in ExchangeRate, where: r.source == :manual)
 
   defp source, do: Application.fetch_env!(:abakus, __MODULE__)[:source]
 end

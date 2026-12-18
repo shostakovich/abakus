@@ -1,8 +1,8 @@
 # Sync protocol
 
-How Abakus and the Apple apps keep one budget (spec #102, ADRs 0024–0027): how rows get their ids, so that every
-writer makes the same ones, how changes travel as messages that every writer merges alike, how an app signs in and
-the API it syncs through.
+How Abakus and the Apple apps keep one budget and the Kasse (specs #102 and #172, ADRs 0024–0027, 0033 and 0034): how
+rows get their ids, so that every writer makes the same ones, how changes travel as messages that every writer merges
+alike, how an app signs in and the API it syncs through.
 
 ## Ids
 
@@ -11,10 +11,10 @@ Every row of a synced table has a UUID as its id, and every column that points a
 (`01890a5d-ac96-774b-bcce-b302099a8057`). A writer lowercases an id it did not make before storing or
 comparing it.
 
-The synced tables are `accounts`, `payees`, `payee_rename_conditions`, `transactions`, `subtransactions`,
+The synced tables are the user's, `accounts`, `payees`, `payee_rename_conditions`, `transactions`, `subtransactions`,
 `scheduled_transactions`, `scheduled_subtransactions`, `category_groups`, `categories`, `assignments`,
-`target_versions` and `target_snoozes`. The Kasse's tables have UUIDs too but are not synced yet (ADR 0033); users and
-the Depot keep integer ids and are not synced.
+`target_versions` and `target_snoozes`, and the group's, the Kasse's (see [The Kasse](#the-kasse)). Users and the
+Depot keep integer ids and are not synced.
 
 ### New rows
 
@@ -42,6 +42,8 @@ a month is its first day):
 | The counterpart of a transfer's side (a transaction or a part) | `transfer_counterpart/<side id>` |
 | A person's share of a Kasse expense | `kasse_expense_share/<expense id>/<participant id>` |
 | The Kasse's settings, a single row | `kasse_settings` |
+| A manual exchange rate of the Kasse, by its currency and first day | `kasse_manual_rate/<currency>/<date>` |
+| The budget account of a reimbursement, by its expense | `kasse_reimbursement_account/<expense id>` |
 
 With the category or account `01890a5d-ac96-774b-bcce-b302099a8057`:
 
@@ -56,6 +58,8 @@ With the category or account `01890a5d-ac96-774b-bcce-b302099a8057`:
 | `transfer_counterpart/01890a5d-ac96-774b-bcce-b302099a8057` | `9c88c356-e185-5efa-b9f0-818a4644aebf` |
 | `kasse_expense_share/01890a5d-ac96-774b-bcce-b302099a8057/01890a5d-ac96-774b-bcce-b302099a8058` | `59e3c5dc-b2f6-5e0e-b60b-c633fce6253c` |
 | `kasse_settings` | `dc4d2efb-fc5e-50ce-bc28-ad7ed9468581` |
+| `kasse_manual_rate/USD/2026-11-01` | `5f7a8230-a877-5aaa-be97-3c43ef7a37b5` |
+| `kasse_reimbursement_account/01890a5d-ac96-774b-bcce-b302099a8057` | `34e1f6f1-ee46-574f-a595-8cf848c263c1` |
 
 So two writers that enter the same occurrence of a split or a transfer make the same parts and counterpart, and two
 that make the same side a transfer make one counterpart. A side that becomes a transfer again after its counterpart
@@ -99,18 +103,21 @@ Every change of a synced row is one message per changed field:
 | `value` | the new value as JSON (below) |
 | `clock` | the writer's clock (below) |
 
-The server stores them with the user and the device and numbers each user's messages in order of arrival; that
-number is the cursor a device reads after. Values are JSON: amounts in cents and other numbers as integers, dates as
-ISO 8601 (`2026-11-02`), moments as ISO 8601 UTC with microseconds (`2026-11-02T10:00:00.000000Z`), ids as UUID
-text, enums and other texts as strings, booleans, and `null`.
+The server stores them with the device and the user whose row it is, or with no user for a row of the group, and
+numbers all messages in one log in order of arrival; that number is the cursor a device reads after. A device reads
+its user's messages, and the group's too while its user is an active participant of the Kasse. Values are JSON:
+amounts in cents and other numbers as integers, dates as ISO 8601 (`2026-11-02`), moments as ISO 8601 UTC with
+microseconds (`2026-11-02T10:00:00.000000Z`), ids as UUID text, enums and other texts as strings, booleans, and
+`null`. An exchange rate is decimal text without exponent (`"1.0856"`, `"1.0"`), so it keeps every digit, and a
+structured value, such as a Kasse template, is the text of a JSON object, so every value stays a scalar.
 
 A synced table syncs all its columns but `id`, `user_id`, `inserted_at`, `updated_at`, `lookup_key` (each writer
-derives it from `name`, see [Lookup keys](#lookup-keys)), an account's `ofx_bank_id` and `ofx_acct_id`, and a transaction's `kasse_expense_id` and
-`depot_transaction_id`. In their place a transaction's `led_by` names the area that leads it, `kasse`, `depot` or
-`null` (see [Led transactions](#led-transactions)). A part (`subtransactions`, `scheduled_subtransactions`) belongs to
-the user of its parent.
+derives it from `name`, see [Lookup keys](#lookup-keys)), an account's `ofx_bank_id` and `ofx_acct_id`, and a transaction's
+`depot_transaction_id`. A transaction's `led_by` names the area that leads it, `kasse`, `depot` or `null` (see
+[Led transactions](#led-transactions)), and its `kasse_expense_id` the Kasse expense that leads it, so an app can join
+the two. A part (`subtransactions`, `scheduled_subtransactions`) belongs to the user of its parent.
 Never synced: computed figures, users and tokens, origins and external ids, bank connections, linked accounts, sync
-runs, bank balances, the Kasse and the Depot.
+runs, bank balances, the Kasse's budget link and category mapping, the ECB rates and the Depot.
 
 A writer that creates a row sends a message for each column that is not `null`; one that changes a row, one for
 each column that changed. All messages of one change carry one clock, so a transfer's two sides, or a split with
@@ -139,15 +146,16 @@ message changes its field only when its clock is newer; an older one is still st
 for the same table, row and column as one stored already is ignored, so a push can be repeated. A row that does not
 exist yet is created from its messages, its other columns taking their defaults; on the server it belongs to the
 device's user, and a message for another user's row, or with an id of another user's row as its value, is dropped.
+The server does not take a device's messages for the group's tables yet: it ignores them.
 
 ## Led transactions
 
 A transaction is led when its own `led_by` or its transfer counterpart's is set: the Kasse or the Depot wrote it on
 the server and leads it (ADR 0020). Its `account_id`, `date`, `amount`, `payee_id`, `transfer_transaction_id`,
 `transfer_subtransaction_id` and `deleted_at`, and every field of its parts, follow the source; `category_id`,
-`memo`, `cleared` and `approved` are the devices' like any other field. Only the server writes `led_by`, a
-transaction's `matched_transaction_id` (an import that may be a duplicate) and an account's `shared_expenses` (the
-account the Kasse writes into).
+`memo`, `cleared` and `approved` are the devices' like any other field. Only the server writes `led_by` and
+`kasse_expense_id`, a transaction's `matched_transaction_id` (an import that may be a duplicate) and an account's
+`shared_expenses` (the account the Kasse writes into).
 
 The server does not apply a device's message for a field the source leads or only the server writes, nor one that
 would join another row to a led transaction (a transaction's `transfer_transaction_id`, a part's `transaction_id` or
@@ -173,6 +181,53 @@ Apps offer none of these edits.
   deleted group that still holds categories. It writes these like any writer.
 - **Positions.** Concurrent moves may leave equal positions; ties order by id, and the next move renumbers its
   rows.
+
+## The Kasse
+
+The Kasse's rows belong to the group, not to a user (ADR 0033): they have no `user_id`, and the devices of every
+active participant hold all of them. Its tables sync these columns:
+
+| Table | Columns |
+| --- | --- |
+| `kasse_settings` | `group_name`; one row with the id above |
+| `kasse_participants` | `name`, `archived_at` |
+| `kasse_categories` | `name`, `position`, `archived_at`, `deleted_at` |
+| `kasse_manual_rates` | `currency`, `date`, `rate`, `deleted_at` |
+| `kasse_recurring_expenses` | `template`, `frequency`, `start_date`, `next_date`, `active`, `created_by_id`, `deleted_at` |
+| `kasse_expenses` | `title`, `date`, `category_id`, `paid_by_id`, `notes`, `reimbursement`, `split_mode`, `amount_cents`, `original_amount`, `original_currency`, `fx_rate`, `fx_source`, `recurring_expense_id`, `deleted_at` |
+| `kasse_expense_shares` | `expense_id`, `participant_id`, `weight`, `amount_cents`, `deleted_at` |
+| `kasse_activities` | `actor_id`, `action`, `expense_id`, `details`, `inserted_at` |
+
+The server keeps a participant's user and email address and derives an expense's case-folded title and notes; none
+of them is synced. An activity entry's `inserted_at` is its moment.
+
+- **Values.** `fx_rate` (units of the currency per 1 €) and a manual rate's `rate` are decimal text. A recurring
+  expense's `template` is one value, the expense as entered without its date, and wins whole: the text of
+  `{"title", "category_id", "paid_by_id", "notes", "reimbursement", "split_mode", "amount_cents",
+  "original_amount", "original_currency", "fx_rate", "fx_source", "parts": [{"participant_id", "weight"}]}`, its
+  `fx_rate` decimal text too. An activity entry's `details` is the text of an object with those of `title`, `amount_cents`,
+  `changes` (a list of `{"field", "old", "new"}`, as shown) and `text` that apply.
+- **An expense's money wins as one block** (ADR 0034). A change of `paid_by_id`, `reimbursement`, `amount_cents`,
+  `original_amount`, `original_currency`, `fx_rate`, `fx_source`, `split_mode` or a share writes all of these fields
+  and the `weight`, `amount_cents` and `deleted_at` of every share row of the expense, the deleted ones included,
+  with one clock. A change of only the title, date, category or notes writes only those.
+- **Shares.** A share's id is named after its expense and participant (above). A participant who leaves the split
+  leaves a deleted share, which comes back when they rejoin. The live shares of an expense add up to its
+  `amount_cents`; they are stored and synced, never derived by a reader.
+- **Deleting is a tombstone** here too: a deleted expense, recurring expense or manual rate keeps its row with
+  `deleted_at`. An expense whose recurring expense is deleted no longer counts as recurring. Participants and
+  categories are archived; a category's `deleted_at` is kept for merging two of one name, which no writer does
+  yet.
+- **Manual rates.** A rate's id is named after its currency and first day, so a rate saved twice for one day is one
+  row. A manual rate applies from its day on and wins over the ECB rates.
+- **Activity entries** are created with the change they describe and never changed.
+- **What only the server writes:** new participants, the expenses of due recurring expenses, and a transaction's
+  `kasse_expense_id`.
+
+The budget account a reimbursement is booked against in the budget owner's budget is a row of the budget owner, not
+of the group: `kasse_reimbursement_accounts`, with the id named after its expense above, and `expense_id`,
+`account_id` and `deleted_at`. It travels only in the budget owner's messages and points at their account. No writer
+writes it yet.
 
 ## Lookup keys
 
@@ -263,8 +318,9 @@ refuses the push with 400 and `{"error": "invalid_request", "detail": …}`.
 
 ### Snapshot
 
-`GET /api/snapshot` answers a newly signed-in device with every synced row of the user, tombstones included, and
-the cursor to sync after. The internal group and its Ready to Assign category are always among them, the server
+`GET /api/snapshot` answers a newly signed-in device with every synced row of the user, and of the group while the
+user is an active participant, tombstones included, and the cursor to sync after; a table the device gets no rows of
+is an empty list. The internal group and its Ready to Assign category are always among them, the server
 creating them first, so every device has the server's ids:
 
 ```json

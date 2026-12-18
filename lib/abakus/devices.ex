@@ -12,6 +12,7 @@ defmodule Abakus.Devices do
 
   alias Abakus.Devices.Device
   alias Abakus.{Ids, Repo, Users}
+  alias Abakus.Kasse.Participants
   alias Abakus.Users.{Scope, User, UserToken}
 
   @client_id "abakus-apple"
@@ -207,7 +208,7 @@ defmodule Abakus.Devices do
 
   def revoke(_token), do: :ok
 
-  @doc "The budget owner's scope and device of a valid access token, else `:error`."
+  @doc "The budget owner's scope, with their active participant, and device of a valid access token, else `:error`."
   def authenticate(access_token) when is_binary(access_token) do
     with {:ok, query} <- UserToken.verify_app_token_query(access_token, ["app_access"]),
          {%User{} = user, %Device{} = device} <-
@@ -218,7 +219,7 @@ defmodule Abakus.Devices do
                where: u.budget_owner and not is_nil(d.signed_in_at),
                select: {u, d}
            ) do
-      {:ok, Scope.for_user(user), device}
+      {:ok, Scope.for_user(user, Participants.for_user(user)), device}
     else
       _invalid -> :error
     end

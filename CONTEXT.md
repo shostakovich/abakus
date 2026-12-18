@@ -264,7 +264,7 @@ _Avoid_: Admin, budget user
 
 **Device**:
 One sign-in of an app, e.g. Abakus for the Mac on a MacBook, by the budget owner with their passkey: it holds the
-whole budget and syncs it, and is listed with its name, sign-in and last sync until it is signed out. UI "Gerät".
+whole budget, and the Kasse while its user is an active participant, and syncs them, and is listed with its name, sign-in and last sync until it is signed out. UI "Gerät".
 _Avoid_: Client (that is the app as OAuth knows it), session (that is the browser's), app
 
 **Area**:
@@ -300,7 +300,8 @@ The area of the shared expenses; only participants see it. UI "Kasse".
 _Avoid_: Splitwise, shared budget
 
 **Group**:
-Everybody who shares expenses; there is one, with a name. UI "Gruppe".
+Everybody who shares expenses; there is one, with a name. The Kasse's rows belong to it, not to a user, and its
+messages go to the devices of its active participants (ADR 0033). UI "Gruppe".
 _Avoid_: Household (that is the budget's), team
 
 **Participant**:
@@ -320,7 +321,8 @@ budget account they choose for it, entered in the Kasse or as a transfer in the 
 _Avoid_: Transfer (that is the budget's), settlement
 
 **Share**:
-What a participant bears of an expense, in cents; the shares add up to the expense exactly. UI "Anteil".
+What a participant bears of an expense, in cents; the live shares add up to the expense exactly. A participant who
+leaves the split leaves a deleted share, which comes back when they rejoin. UI "Anteil".
 _Avoid_: Portion, part
 
 **Split mode**:
@@ -341,8 +343,8 @@ A freely named, ordered kind of expense, e.g. "Lebensmittel"; archived, never de
 _Avoid_: Unqualified Category in code (that is the budget's)
 
 **Recurring expense**:
-A rule that creates the same expense weekly, monthly or yearly, catching up on missed dates. UI "Wiederkehrende
-Ausgabe".
+A rule that creates the same expense weekly, monthly or yearly, catching up on missed dates; a deleted one stays as
+a tombstone, and its expenses no longer count as recurring. UI "Wiederkehrende Ausgabe".
 _Avoid_: Scheduled transaction (that is the Ledger's), template (that is the rule's copy of the expense)
 
 **Activity entry**:
@@ -351,7 +353,7 @@ _Avoid_: Unqualified Activity in code (that is a budget category's sum), audit l
 
 **Exchange rate**:
 Units of a foreign currency per euro, the way the ECB quotes it; for an expense the ECB reference rate of its date,
-or one entered by hand.
+or a manual rate, entered by hand in the Kasse and valid from its date on (`Abakus.Kasse.Rates.ManualRate`).
 UI "Wechselkurs", "EZB-Kurs".
 _Avoid_: FX rate in UI text
 

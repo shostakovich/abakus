@@ -203,7 +203,7 @@ defmodule Abakus.Kasse.UuidMigrationTest do
            ]
 
     assert_raise Exqlite.Error, ~r/UNIQUE constraint failed/, fn ->
-      sql!("INSERT INTO kasse_expense_shares VALUES (?, ?, ?, 1, 1)", [
+      sql!("INSERT INTO kasse_expense_shares VALUES (?, ?, ?, 1, 1, NULL)", [
         Ecto.UUID.generate(),
         markt,
         people["Anna"]

@@ -4,7 +4,7 @@ defmodule Abakus.Kasse.Settings do
   alias Abakus.Ids
   alias Abakus.Kasse.{Access, Activities}
   alias Abakus.Kasse.Settings.Setting
-  alias Abakus.Repo
+  alias Abakus.{Repo, Sync}
   alias Abakus.Users.Scope
 
   @default_group_name "Kasse"
@@ -30,15 +30,20 @@ defmodule Abakus.Kasse.Settings do
   def update_settings(%Scope{} = scope, attrs) do
     actor_id = Access.actor_id!(scope)
 
-    Repo.transact(fn ->
+    Sync.write(fn ->
       setting = stored()
 
-      with {:ok, updated} <- Repo.insert_or_update(Setting.changeset(setting, attrs)),
+      with {:ok, updated} <- put(Setting.changeset(setting, attrs)),
            {:ok, _activity} <- log_rename(actor_id, setting.group_name, updated.group_name) do
         {:ok, updated}
       end
     end)
   end
+
+  defp put(%Ecto.Changeset{data: %{__meta__: %{state: :loaded}}} = changeset),
+    do: Sync.update(changeset)
+
+  defp put(changeset), do: Sync.insert(changeset)
 
   defp log_rename(_actor_id, same, same), do: {:ok, nil}
 

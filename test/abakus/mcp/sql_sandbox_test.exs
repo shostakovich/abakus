@@ -71,6 +71,21 @@ defmodule Abakus.MCP.SqlSandboxTest do
     assert error(path, "SELECT * FROM src.kasse_expenses") =~ "no such table"
   end
 
+  test "sees no deleted share or manual rate", %{path: path} do
+    Repo.query!("""
+    INSERT INTO kasse_manual_rates (id, currency, date, rate, deleted_at, inserted_at, updated_at)
+    VALUES ('m1', 'USD', '2026-09-01', '1.1', NULL, '', ''), ('m2', 'THB', '2026-09-01', '38', '2026-09-02', '', '')
+    """)
+
+    Repo.query!(
+      "UPDATE kasse_expense_shares SET deleted_at = '2026-09-02T00:00:00Z' " <>
+        "WHERE id = (SELECT min(id) FROM kasse_expense_shares)"
+    )
+
+    assert rows(path, "SELECT count(*) FROM kasse_expense_shares") == [[1]]
+    assert rows(path, "SELECT currency FROM kasse_manual_rates") == [["USD"]]
+  end
+
   test "names columns as SQLite does and shows every kind of value", %{path: path} do
     assert {:ok,
             %{

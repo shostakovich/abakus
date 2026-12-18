@@ -46,6 +46,10 @@ defmodule Abakus.Ids do
   @doc "The Kasse's settings, a single row."
   def kasse_settings, do: named(["kasse_settings"])
 
+  @doc "The Kasse's manual rate of a currency from a date on."
+  def kasse_manual_rate(currency, %Date{} = date),
+    do: named(["kasse_manual_rate", currency, date])
+
   @doc """
   Puts the id named after a new row's category and month on its changeset, by `name` (such as `assignment/2`), once
   both are known.

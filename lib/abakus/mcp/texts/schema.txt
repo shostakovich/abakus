@@ -15,15 +15,17 @@ Tables:
   * Foreign currency: original_currency ('EUR' if none), original_amount (amount in the smallest unit of that currency),
     fx_rate (units of foreign currency per 1 EUR, ECB format), fx_source ('ecb' = ECB reference rate, 'manual' = entered manually, NULL for EUR). amount_cents is already converted.
   * title_folded, notes_folded: case-folded copies of title and notes (see above).
-  * recurring_expense_id: created automatically from a recurring rule (kasse_recurring_expenses.id). inserted_at/updated_at: timestamps.
+  * recurring_expense_id: created automatically from a recurring rule (kasse_recurring_expenses.id), recurring while that rule is not deleted. inserted_at/updated_at: timestamps.
 - kasse_expense_shares: split of each expense across people. amount_cents = this person's share in cents (sum per expense = kasse_expenses.amount_cents).
   weight depends on split_mode: equal 1, shares the share count, percent basis points (sum 10000), amount the amount in the smallest unit of original_currency (sum = original_amount; cents for EUR).
 - kasse_recurring_expenses: rules for recurring expenses (frequency weekly|monthly|yearly, start_date = anchor of all occurrences, next_date, active, created_by_id).
+  deleted_at set = deleted: the rule no longer runs, and its expenses no longer count as recurring.
   template = the expense as JSON without date: title, category_id, paid_by_id, notes, reimbursement, split_mode, amount_cents, original_amount,
   original_currency, fx_rate, fx_source, parts [{participant_id, weight}].
 - kasse_activities: change log (inserted_at, actor_id NULL = system, action expense_created|expense_updated|expense_deleted|settings_updated|recurring_created|recurring_deleted,
   expense_id, details = JSON with only the keys that apply: title, amount_cents, changes [{field, old, new}] and text, in German as shown in the app).
-- exchange_rates: exchange rates per currency, source ('ecb' or 'manual') and date (foreign currency per 1 EUR, rate as a decimal).
+- exchange_rates: ECB reference rates per currency and date (foreign currency per 1 EUR, rate as a decimal; source is always 'ecb').
+- kasse_manual_rates: exchange rates entered by hand, valid from their date on (currency, date, rate as in exchange_rates).
   A day can have both an ECB and a manual rate; the Kasse takes the most recent manual rate on or before a date, otherwise the ECB rate
   of that day or of up to ten days before.
 - kasse_settings: the settings of the group (a single row, group_name).

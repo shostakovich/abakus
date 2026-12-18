@@ -9,7 +9,7 @@ defmodule Abakus.Kasse.Categories do
 
   alias Abakus.Kasse.{Access, Activities}
   alias Abakus.Kasse.Categories.Category
-  alias Abakus.Repo
+  alias Abakus.{Repo, Sync}
   alias Abakus.Users.Scope
   alias Ecto.Changeset
 
@@ -52,10 +52,10 @@ defmodule Abakus.Kasse.Categories do
   def create_category(%Scope{} = scope, attrs) do
     actor_id = Access.actor_id!(scope)
 
-    Repo.transact(fn ->
+    Sync.write(fn ->
       active = all(:active)
 
-      with {:ok, category} <- Repo.insert(Category.changeset(%Category{}, attrs)),
+      with {:ok, category} <- Sync.insert(Category.changeset(%Category{}, attrs)),
            :ok <- renumber(insert_before_other(active, category)),
            {:ok, _activity} <-
              Activities.log_settings(actor_id, "Kategorie „#{category.name}“ hinzugefügt") do
@@ -73,7 +73,7 @@ defmodule Abakus.Kasse.Categories do
     categories
     |> Enum.with_index(1)
     |> Enum.each(fn {category, index} ->
-      Repo.update_all(where(Category, id: ^category.id), set: [position: index * 10])
+      Sync.update_all(where(Category, id: ^category.id), set: [position: index * 10])
     end)
   end
 
@@ -81,8 +81,8 @@ defmodule Abakus.Kasse.Categories do
   def rename_category(%Scope{} = scope, %Category{} = category, attrs) do
     actor_id = Access.actor_id!(scope)
 
-    Repo.transact(fn ->
-      with {:ok, renamed} <- Repo.update(Category.changeset(category, attrs)),
+    Sync.write(fn ->
+      with {:ok, renamed} <- Sync.update(Category.changeset(category, attrs)),
            {:ok, _activity} <- log_rename(actor_id, category.name, renamed.name) do
         {:ok, renamed}
       end
@@ -102,7 +102,7 @@ defmodule Abakus.Kasse.Categories do
       when direction in [:up, :down] do
     actor_id = Access.actor_id!(scope)
 
-    Repo.transact(fn ->
+    Sync.write(fn ->
       active = all(:active)
 
       case Enum.find_index(active, &(&1.id == id)) do
@@ -138,19 +138,19 @@ defmodule Abakus.Kasse.Categories do
   @doc "Archives a category; old expenses keep it."
   def archive_category(%Scope{} = scope, %Category{} = category) do
     actor_id = Access.actor_id!(scope)
-    Repo.transact(fn -> set_archived(actor_id, category, DateTime.utc_now(), "archiviert") end)
+    Sync.write(fn -> set_archived(actor_id, category, DateTime.utc_now(), "archiviert") end)
   end
 
   @doc "Brings an archived category back."
   def reactivate_category(%Scope{} = scope, %Category{} = category) do
     actor_id = Access.actor_id!(scope)
-    Repo.transact(fn -> set_archived(actor_id, category, nil, "reaktiviert") end)
+    Sync.write(fn -> set_archived(actor_id, category, nil, "reaktiviert") end)
   end
 
   # Logged even when nothing changes.
   defp set_archived(actor_id, category, archived_at, verb) do
     with {:ok, category} <-
-           category |> Changeset.change(archived_at: archived_at) |> Repo.update(),
+           category |> Changeset.change(archived_at: archived_at) |> Sync.update(),
          {:ok, _activity} <-
            Activities.log_settings(actor_id, "Kategorie „#{category.name}“ #{verb}") do
       {:ok, category}

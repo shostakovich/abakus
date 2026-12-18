@@ -71,9 +71,9 @@ defmodule Abakus.Kasse.Statistics do
     sql = """
     SELECT p.name,
       (SELECT count(*) FROM kasse_expense_shares x JOIN kasse_expenses e ON e.id = x.expense_id
-        WHERE x.participant_id = p.id AND #{conditions}),
+        WHERE x.participant_id = p.id AND x.deleted_at IS NULL AND #{conditions}),
       (SELECT coalesce(sum(x.amount_cents), 0) FROM kasse_expense_shares x JOIN kasse_expenses e ON e.id = x.expense_id
-        WHERE x.participant_id = p.id AND #{conditions}),
+        WHERE x.participant_id = p.id AND x.deleted_at IS NULL AND #{conditions}),
       (SELECT coalesce(sum(e.amount_cents), 0) FROM kasse_expenses e WHERE e.paid_by_id = p.id AND #{conditions})
     FROM kasse_participants p
     """
@@ -98,7 +98,7 @@ defmodule Abakus.Kasse.Statistics do
     {joins, amount, args} =
       if filter[:participant_id],
         do:
-          {" JOIN kasse_expense_shares x ON x.expense_id = e.id AND x.participant_id = ?",
+          {" JOIN kasse_expense_shares x ON x.expense_id = e.id AND x.participant_id = ? AND x.deleted_at IS NULL",
            "x.amount_cents", [filter.participant_id | args]},
         else: {"", "e.amount_cents", args}
 

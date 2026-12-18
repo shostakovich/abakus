@@ -285,7 +285,7 @@ defmodule AbakusWeb.Kasse.ExpensesLive do
           >
             <:leading><.plush name={row.plush} size={:lg} /></:leading>
             {row.expense.title}<.badge
-              :if={row.expense.recurring_expense_id}
+              :if={Expense.recurring?(row.expense)}
               icon="repeat"
               label="Wiederkehrend"
               class="ms-1.5 align-text-bottom"

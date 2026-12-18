@@ -127,6 +127,20 @@ defmodule Abakus.Sync.AuthorityTest do
       SyncDevice.assert_converged(mac, Account, c.checking.id)
       SyncDevice.assert_converged(mac, Account, c.shared.id)
     end
+
+    test "a transaction's reference to its Kasse expense", c do
+      expense = create!(equal(c.h, "Markt", 3000, "2026-11-02", c.h.ben, [c.h.anna]), c.h.anna)
+      own = transaction_fixture(account_id: c.checking.id)
+
+      mac =
+        c.scope
+        |> SyncDevice.new("mac")
+        |> SyncDevice.edit("transactions", own.id, %{kasse_expense_id: expense.id}, @at)
+        |> SyncDevice.sync()
+
+      assert Repo.reload(own).kasse_expense_id == nil
+      SyncDevice.assert_converged(mac, Transaction, own.id)
+    end
   end
 
   describe "a led transfer" do

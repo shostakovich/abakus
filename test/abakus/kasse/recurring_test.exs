@@ -247,9 +247,16 @@ defmodule Abakus.Kasse.RecurringTest do
                {"Kino", 2000, "Wiederholung von „Kino“ beendet."}
     end
 
-    test "keeps the created expenses and detaches them from the rule", %{expense: expense} do
-      assert %{deleted_at: nil, recurring_expense_id: nil} =
-               Expenses.get_expense!(Scope.system(), expense.id)
+    test "keeps the rule as a tombstone and its expenses, which no longer count as recurring", %{
+      expense: expense,
+      rule: rule
+    } do
+      assert %RecurringExpense{deleted_at: %DateTime{}} = Repo.get!(RecurringExpense, rule.id)
+      expense = Expenses.get_expense!(Scope.system(), expense.id)
+      assert %{deleted_at: nil, recurring_expense_id: rule_id} = expense
+      assert rule_id == rule.id
+      refute Expense.recurring?(expense)
+      assert Recurring.list_rules(Scope.system()) == []
     end
 
     test "refuses occurrences and further changes", %{h: h, rule: rule} do

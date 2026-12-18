@@ -1,7 +1,7 @@
 defmodule Abakus.Kasse.Categories.Category do
   @moduledoc """
-  A category of expenses, ordered by position. Categories are archived, never deleted: old
-  expenses keep them.
+  A category of expenses, ordered by position. Categories are archived, not deleted by hand: old
+  expenses keep them. `deleted_at` is a tombstone's, for the sync of the group (ADR 0033).
   """
 
   use Abakus.Schema, uuid: true
@@ -14,6 +14,7 @@ defmodule Abakus.Kasse.Categories.Category do
     field :name, :string
     field :position, :integer, default: 0
     field :archived_at, :utc_datetime_usec
+    field :deleted_at, :utc_datetime_usec
 
     timestamps()
   end

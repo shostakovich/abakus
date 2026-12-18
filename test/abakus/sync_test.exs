@@ -316,7 +316,7 @@ defmodule Abakus.SyncTest do
     test "tables and columns the server does not sync are ignored", c do
       assert {:ok, 0} =
                Sync.apply_messages(c.scope, "mac", [
-                 message(c.rewe.id, "kasse_expense_id", 1),
+                 message(c.rewe.id, "depot_transaction_id", 1),
                  message(c.rewe.id, "user_id", 2),
                  message(c.rewe.id, "name", "x", @mac, "users")
                ])

@@ -20,11 +20,11 @@ defmodule AbakusWeb.Kasse.RatesLive do
 
   defp load(socket) do
     assign(socket,
-      manual: ExchangeRates.list_manual_rates(),
+      manual: Rates.list_manual_rates(socket.assigns.current_scope),
       stats: ExchangeRates.ecb_stats(),
       latest: ExchangeRates.latest_ecb_rates(),
       used: Expenses.recent_foreign_rates(socket.assigns.current_scope, 10),
-      currencies: ExchangeRates.list_currencies()
+      currencies: Rates.list_currencies(socket.assigns.current_scope)
     )
   end
 
@@ -107,7 +107,7 @@ defmodule AbakusWeb.Kasse.RatesLive do
     unread =
       for {field, {:error, message}} <- [date: date, rate: rate], do: {field, {message, []}}
 
-    checked = ExchangeRates.change_manual_rate(attrs).errors
+    checked = Rates.change_manual_rate(attrs).errors
     errors = unread ++ Keyword.drop(checked, Keyword.keys(unread))
 
     if errors == [], do: {:ok, attrs}, else: {:error, errors}

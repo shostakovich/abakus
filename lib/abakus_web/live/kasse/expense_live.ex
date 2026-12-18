@@ -294,7 +294,7 @@ defmodule AbakusWeb.Kasse.ExpenseLive do
       <.header back={~p"/kasse"} back_label="Ausgaben">
         {heading(@expense, @deleted?)}
         <:subtitle :if={@expense}>{created(@expense)}</:subtitle>
-        <:badge :if={@expense && @expense.recurring_expense_id}>
+        <:badge :if={@expense && Expense.recurring?(@expense)}>
           <.badge icon="repeat">Wiederkehrend</.badge>
         </:badge>
       </.header>
@@ -570,13 +570,13 @@ defmodule AbakusWeb.Kasse.ExpenseLive do
 
       <section :if={@expense} aria-labelledby="expense-history" class="mt-8">
         <.section_heading id="expense-history">Verlauf</.section_heading>
-        <p :if={!@deleted? && @expense.recurring_expense_id} class="mb-2 text-sm">
+        <p :if={!@deleted? && Expense.recurring?(@expense)} class="mb-2 text-sm">
           Diese Ausgabe wird automatisch wiederholt.
           <.link href={~p"/settings/kasse/recurring"} class="link link-primary">
             Wiederkehrende Ausgaben verwalten
           </.link>
         </p>
-        <div :if={!@deleted? && !@expense.recurring_expense_id} class="mb-2">
+        <div :if={!@deleted? && !Expense.recurring?(@expense)} class="mb-2">
           <.button
             href={~p"/settings/kasse/recurring/new?#{[expense_id: @expense.id]}"}
             variant={:ghost}

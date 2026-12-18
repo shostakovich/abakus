@@ -1261,7 +1261,7 @@ defmodule Abakus.MCP.ToolsTest do
 
     assert tables ==
              ~w(exchange_rates kasse_participants kasse_categories kasse_settings kasse_recurring_expenses
-                kasse_expenses kasse_expense_shares kasse_activities)
+                kasse_expenses kasse_expense_shares kasse_activities kasse_manual_rates)
 
     decode_refusal("schema", %{"table" => "expenses"}, "table")
   end
@@ -1284,7 +1284,7 @@ defmodule Abakus.MCP.ToolsTest do
              Enum.map(
                Enum.sort(
                  ~w(exchange_rates kasse_activities kasse_categories kasse_expense_shares kasse_expenses
-                     kasse_participants kasse_recurring_expenses kasse_settings)
+                     kasse_manual_rates kasse_participants kasse_recurring_expenses kasse_settings)
                ),
                &[&1]
              )

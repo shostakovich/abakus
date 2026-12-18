@@ -23,6 +23,12 @@ defmodule Abakus.IdsTest do
              "59e3c5dc-b2f6-5e0e-b60b-c633fce6253c"
 
     assert Ids.kasse_settings() == "dc4d2efb-fc5e-50ce-bc28-ad7ed9468581"
+
+    assert Ids.kasse_manual_rate("USD", ~D[2026-11-01]) ==
+             "5f7a8230-a877-5aaa-be97-3c43ef7a37b5"
+
+    assert Ids.named(["kasse_reimbursement_account", @category]) ==
+             "34e1f6f1-ee46-574f-a595-8cf848c263c1"
   end
 
   test "a new id is a UUIDv7 later than the one before" do

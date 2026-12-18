@@ -1,7 +1,8 @@
 defmodule Abakus.Kasse.Recurring.RecurringExpense do
   @moduledoc """
   A rule that repeats an expense weekly, monthly or yearly. Its template is the expense as
-  entered, without date; occurrences are counted from `start_date`, `next_date` is the next due.
+  entered, without date; occurrences are counted from `start_date`, `next_date` is the next due. A deleted rule stays
+  as a tombstone, and its expenses no longer count as recurring.
   """
 
   use Abakus.Schema, uuid: true
@@ -35,6 +36,7 @@ defmodule Abakus.Kasse.Recurring.RecurringExpense do
     field :next_date, :date
     field :active, :boolean, default: true
     belongs_to :created_by, Participant
+    field :deleted_at, :utc_datetime_usec
 
     timestamps()
   end

@@ -5,11 +5,10 @@ defmodule Abakus.SyncDevice do
   field winning, as `sync/PROTOCOL.md` asks of every writer.
   """
 
-  import Ecto.Query, only: [from: 2]
   import ExUnit.Assertions
 
   alias Abakus.{Repo, Sync}
-  alias Abakus.Sync.{Clock, Message, Tables}
+  alias Abakus.Sync.{Clock, Tables}
   alias Abakus.Users.Scope
 
   defstruct [:id, :scope, clock: nil, fields: %{}, outbox: [], cursor: 0]
@@ -59,13 +58,10 @@ defmodule Abakus.SyncDevice do
 
   def sync(device), do: device |> push() |> pull()
 
-  @doc "The user's messages after `cursor` that another device than `device` wrote, in order of arrival."
-  def messages_after(%Scope{user: %{id: user_id}}, cursor, device) do
-    Repo.all(
-      from m in Message,
-        where: m.user_id == ^user_id and m.id > ^cursor and m.device != ^device,
-        order_by: m.id
-    )
+  @doc "The messages the scope reads after `cursor` that another device than `device` wrote, in order of arrival."
+  def messages_after(%Scope{} = scope, cursor, device) do
+    {messages, _cursor, false} = Sync.pull(scope, cursor, device, 1_000_000)
+    messages
   end
 
   @doc "A row's fields as the device has them, by column name."

@@ -21,7 +21,7 @@ defmodule Abakus.Kasse.Recurring do
   alias Abakus.Kasse.Expenses.Expense
   alias Abakus.Kasse.Recurring.RecurringExpense
   alias Abakus.Kasse.Recurring.RecurringExpense.Template
-  alias Abakus.{LocalTime, Repo}
+  alias Abakus.{LocalTime, Repo, Sync}
   alias Abakus.Money
   alias Abakus.Users.Scope
   alias Ecto.Changeset
@@ -48,23 +48,25 @@ defmodule Abakus.Kasse.Recurring do
   @doc ~s(The frequency as a label: `"Monatlich"`.)
   def frequency_label(frequency), do: frequency |> adverb() |> String.capitalize()
 
-  @doc "All rules, the active ones first, by next date."
+  @doc "All rules but the deleted ones, the active ones first, by next date."
   def list_rules(%Scope{} = scope) do
     Access.check!(scope)
-    Repo.all(from r in RecurringExpense, order_by: [desc: r.active, asc: r.next_date, asc: r.id])
+    Repo.all(from r in live(), order_by: [desc: r.active, asc: r.next_date, asc: r.id])
   end
 
-  @doc "The rule with `id`, or nil."
+  @doc "The rule with `id`, or nil; a deleted one is none."
   def get_rule(%Scope{} = scope, id) do
     Access.check!(scope)
-    Repo.get(RecurringExpense, id)
+    Repo.get(live(), id)
   end
 
-  @doc "The rule with `id`; raises if there is none."
+  @doc "The rule with `id`; raises if there is none or it is deleted."
   def get_rule!(%Scope{} = scope, id) do
     Access.check!(scope)
-    Repo.get!(RecurringExpense, id)
+    Repo.get!(live(), id)
   end
+
+  defp live, do: from(r in RecurringExpense, where: is_nil(r.deleted_at))
 
   @doc """
   Makes a live expense the template and first occurrence of a rule, which starts on its date,
@@ -75,10 +77,10 @@ defmodule Abakus.Kasse.Recurring do
       when frequency in @frequencies do
     actor_id = Access.actor_id!(scope)
 
-    Repo.transact(fn ->
+    Sync.write(fn ->
       with {:ok, expense} <- fetch_live_expense(expense_id),
            {:ok, rule} <-
-             Repo.insert(%RecurringExpense{
+             Sync.insert(%RecurringExpense{
                template: template(expense),
                frequency: frequency,
                start_date: expense.date,
@@ -86,7 +88,7 @@ defmodule Abakus.Kasse.Recurring do
                created_by_id: actor_id
              }),
            {1, _} <-
-             Repo.update_all(where(Expense, id: ^expense.id),
+             Sync.update_all(where(Expense, id: ^expense.id),
                set: [recurring_expense_id: rule.id]
              ),
            {:ok, _activity} <-
@@ -102,12 +104,9 @@ defmodule Abakus.Kasse.Recurring do
   end
 
   defp fetch_live_expense(id) do
-    case Repo.get(Expense, id) do
-      %Expense{deleted_at: nil, recurring_expense_id: nil} = expense ->
-        {:ok, Repo.preload(expense, :shares)}
-
-      %Expense{deleted_at: nil} ->
-        {:error, :already_recurring}
+    case Expense |> Repo.get(id) |> Repo.preload([:shares, :recurring_expense]) do
+      %Expense{deleted_at: nil} = expense ->
+        if Expense.recurring?(expense), do: {:error, :already_recurring}, else: {:ok, expense}
 
       _deleted ->
         {:error, :not_found}
@@ -137,12 +136,12 @@ defmodule Abakus.Kasse.Recurring do
   defp set_active(actor_id, id, active, opts) do
     today = today(opts)
 
-    Repo.transact(fn ->
+    Sync.write(fn ->
       with {:ok, rule} <- fetch_rule(id),
            {:ok, updated} <-
              rule
              |> Changeset.change(active: active, next_date: next_date(rule, active, today))
-             |> Repo.update(force: true),
+             |> Sync.update(force: true),
            {:ok, _activity} <-
              Activities.log_settings(actor_id, "#{label(rule)} #{verb(active)}") do
         {:ok, updated}
@@ -181,14 +180,14 @@ defmodule Abakus.Kasse.Recurring do
   def refresh_template(%Scope{} = scope, %RecurringExpense{id: id}) do
     actor_id = Access.actor_id!(scope)
 
-    Repo.transact(fn ->
+    Sync.write(fn ->
       with {:ok, rule} <- fetch_rule(id),
            {:ok, latest} <- latest_occurrence(id),
            {:ok, updated} <-
              rule
              |> Changeset.cast(%{template: template_input(latest)}, [])
              |> Changeset.cast_embed(:template, with: &RecurringExpense.template_changeset/2)
-             |> Repo.update(force: true),
+             |> Sync.update(force: true),
            {:ok, _activity} <-
              Activities.log_settings(
                actor_id,
@@ -212,13 +211,14 @@ defmodule Abakus.Kasse.Recurring do
     end
   end
 
-  @doc "Deletes a rule; its expenses stay, no longer linked to it."
+  @doc "Deletes a rule as a tombstone; its expenses stay and no longer count as recurring."
   def delete_rule(%Scope{} = scope, %RecurringExpense{id: id}) do
     actor_id = Access.actor_id!(scope)
 
-    Repo.transact(fn ->
+    Sync.write(fn ->
       with {:ok, rule} <- fetch_rule(id),
-           {:ok, deleted} <- Repo.delete(rule),
+           {:ok, deleted} <-
+             rule |> Changeset.change(deleted_at: DateTime.utc_now()) |> Sync.update(),
            {:ok, _activity} <-
              Activities.log(actor_id, :recurring_deleted, nil, %{
                title: rule.template.title,
@@ -231,7 +231,7 @@ defmodule Abakus.Kasse.Recurring do
   end
 
   defp fetch_rule(id) do
-    case Repo.get(RecurringExpense, id) do
+    case Repo.get(live(), id) do
       nil -> {:error, :not_found}
       rule -> {:ok, rule}
     end
@@ -282,7 +282,7 @@ defmodule Abakus.Kasse.Recurring do
 
     due =
       Repo.all(
-        from r in RecurringExpense,
+        from r in live(),
           where: r.active and r.next_date <= ^today,
           order_by: [r.next_date, r.id]
       )
@@ -309,7 +309,7 @@ defmodule Abakus.Kasse.Recurring do
   defp catch_up_one(id, opts) do
     today = today(opts)
 
-    with %RecurringExpense{active: true} = rule <- Repo.get(RecurringExpense, id),
+    with %RecurringExpense{active: true} = rule <- Repo.get(live(), id),
          false <- Date.after?(rule.next_date, today) do
       case run(rule, today, opts) do
         {count, nil} -> {:ok, count}
@@ -354,8 +354,8 @@ defmodule Abakus.Kasse.Recurring do
   defp advance(rule, date, today, existing, counts, opts) do
     next = Dates.next_occurrence(rule.frequency, rule.start_date, date)
 
-    case Repo.update_all(
-           from(r in RecurringExpense,
+    case Sync.update_all(
+           from(r in live(),
              where: r.id == ^rule.id and r.active and r.next_date == ^date
            ),
            set: [next_date: next, updated_at: DateTime.utc_now()]

@@ -9,7 +9,7 @@ defmodule Abakus.Kasse.Participants do
   alias Abakus.Kasse.{Access, Activities, Balances}
   alias Abakus.Kasse.Participants.Participant
   alias Abakus.Money
-  alias Abakus.Repo
+  alias Abakus.{Repo, Sync}
   alias Abakus.Users
   alias Abakus.Users.{Scope, User}
   alias Ecto.Changeset
@@ -63,9 +63,9 @@ defmodule Abakus.Kasse.Participants do
     actor_id = Access.actor_id!(scope)
     changeset = change_new_participant(attrs)
 
-    Repo.transact(fn ->
+    Sync.write(fn ->
       with {:ok, user} <- find_or_create_user(changeset),
-           {:ok, participant} <- Repo.insert(Changeset.put_change(changeset, :user_id, user.id)),
+           {:ok, participant} <- Sync.insert(Changeset.put_change(changeset, :user_id, user.id)),
            {:ok, _activity} <-
              Activities.log_settings(actor_id, "Person „#{participant.name}“ hinzugefügt") do
         {:ok, %{participant | user: user}}
@@ -125,8 +125,8 @@ defmodule Abakus.Kasse.Participants do
   def rename_participant(%Scope{} = scope, %Participant{} = participant, attrs) do
     actor_id = Access.actor_id!(scope)
 
-    Repo.transact(fn ->
-      with {:ok, renamed} <- Repo.update(Participant.changeset(participant, attrs)),
+    Sync.write(fn ->
+      with {:ok, renamed} <- Sync.update(Participant.changeset(participant, attrs)),
            {:ok, _activity} <- log_rename(actor_id, participant.name, renamed.name) do
         {:ok, renamed}
       end
@@ -145,7 +145,7 @@ defmodule Abakus.Kasse.Participants do
   def archive_participant(%Scope{} = scope, %Participant{} = participant) do
     actor_id = Access.actor_id!(scope)
 
-    Repo.transact(fn ->
+    Sync.write(fn ->
       case Balances.balance_of(participant.id) do
         0 ->
           set_archived(actor_id, participant, DateTime.utc_now(), "archiviert")
@@ -166,13 +166,13 @@ defmodule Abakus.Kasse.Participants do
   @doc "Brings an archived person back."
   def reactivate_participant(%Scope{} = scope, %Participant{} = participant) do
     actor_id = Access.actor_id!(scope)
-    Repo.transact(fn -> set_archived(actor_id, participant, nil, "reaktiviert") end)
+    Sync.write(fn -> set_archived(actor_id, participant, nil, "reaktiviert") end)
   end
 
   # Logged even when nothing changes.
   defp set_archived(actor_id, participant, archived_at, verb) do
     with {:ok, participant} <-
-           participant |> Changeset.change(archived_at: archived_at) |> Repo.update(),
+           participant |> Changeset.change(archived_at: archived_at) |> Sync.update(),
          {:ok, _activity} <-
            Activities.log_settings(actor_id, "Person „#{participant.name}“ #{verb}") do
       {:ok, participant}

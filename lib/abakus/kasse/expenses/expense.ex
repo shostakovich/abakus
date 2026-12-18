@@ -24,6 +24,16 @@ defmodule Abakus.Kasse.Expenses.Expense do
   @max_title 200
   @max_notes 2000
   @amount_fields [:original_currency, :original_amount, :fx_rate, :amount_cents, :parts]
+  @money_fields [
+    :paid_by_id,
+    :reimbursement,
+    :amount_cents,
+    :original_amount,
+    :original_currency,
+    :fx_rate,
+    :fx_source,
+    :split_mode
+  ]
 
   @fields [
     :title,
@@ -58,11 +68,21 @@ defmodule Abakus.Kasse.Expenses.Expense do
     field :fx_source, Ecto.Enum, values: [:ecb, :manual]
     field :parts, {:array, :map}, virtual: true, default: []
     belongs_to :recurring_expense, RecurringExpense
-    has_many :shares, ExpenseShare, preload_order: [asc: :participant_id]
+
+    has_many :shares, ExpenseShare,
+      where: [deleted_at: nil],
+      preload_order: [asc: :participant_id]
+
     field :deleted_at, :utc_datetime_usec
 
     timestamps()
   end
+
+  @doc "The fields of an expense's money, which a change writes together with every share (ADR 0034)."
+  def money_fields, do: @money_fields
+
+  @doc "The expense's money fields with their values."
+  def money(expense), do: Map.take(expense, @money_fields)
 
   @doc "The default title of a reimbursement."
   def reimbursement_title, do: @reimbursement_title
@@ -262,6 +282,12 @@ defmodule Abakus.Kasse.Expenses.Expense do
   def share_of(%__MODULE__{shares: shares}, participant_id) do
     Enum.find_value(shares, 0, &(&1.participant_id == participant_id && &1.amount_cents))
   end
+
+  @doc "Whether the expense is an occurrence of a rule that is not deleted; needs the rule preloaded."
+  def recurring?(%__MODULE__{recurring_expense_id: nil}), do: false
+
+  def recurring?(%__MODULE__{recurring_expense: %RecurringExpense{deleted_at: deleted_at}}),
+    do: is_nil(deleted_at)
 
   @doc "Whether the expense is deleted."
   def deleted?(%__MODULE__{deleted_at: deleted_at}), do: not is_nil(deleted_at)

@@ -131,7 +131,7 @@ defmodule Abakus.Kasse.Exports do
       fx_rate: expense.fx_rate,
       fx_source: fx_source(expense.fx_source),
       notes: expense.notes,
-      recurring_id: expense.recurring_expense_id,
+      recurring_id: if(Expense.recurring?(expense), do: expense.recurring_expense_id),
       shares:
         Enum.map(expense.shares, fn share ->
           [
