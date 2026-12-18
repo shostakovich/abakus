@@ -196,9 +196,10 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   web's "Diese Ausgabe wirklich löschen?". Verlauf starts with "Als wiederkehrend einrichten" (repeat), which asks
   how often with Wöchentlich, Monatlich and Jährlich, each with its next date and what the server enters or skips
   "mit der nächsten Synchronisierung", then saves the form and makes the expense as shown the first occurrence; an
-  expense of a recurring one reads "Diese Ausgabe wird automatisch wiederholt." there instead. An expense in another
-  currency shows its money read-only with "Betrag und Aufteilung dieser Ausgabe lassen sich bisher nur im Web
-  ändern." Errors stand in red under their field
+  expense of a recurring one reads "Diese Ausgabe wird automatisch wiederholt." there instead. "Währung" picks the
+  web's currencies or "Andere …" with a typed code; a foreign one adds "Wechselkurs" (prompt "automatisch"), looked
+  up from the rates the device holds with "EZB-Kurs laden", and "Umgerechnet in Euro"; without a rate it asks "Kein
+  Kurs verfügbar. Kurs bitte von Hand eintragen." Errors stand in red under their field
 - Salden as on the web: "Saldo pro Person", a row per person (archived ones, "(archiviert)", only while their balance
   is not zero; the reader in semibold) with the name and the balance, green above zero and red below, over a bar to
   either side of a line at zero, its length the web's share of the largest balance; under it the legend "mehr
@@ -236,12 +237,13 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   its category's symbol, the title and the template's amount, "Monatlich seit 01.10.2026 · Zahlt Ben" and "Nächster
   Termin 01.12.2026" or "pausiert", "Pausieren" or "Fortsetzen" as a swipe from the leading edge, "Vorlage
   aktualisieren" and "Löschen" (asking the web's question) from the trailing one, all in the context menu, under the
-  web's explanation that the due ones show after the next sync; Wechselkurse; Export (square.and.arrow.up), the
-  switches "Ab einem Datum" and "Bis zu einem Datum" with their dates "Von" and "Bis" ("„Bis“ liegt vor „Von“." in
-  red), then "Alle Ausgaben" with "CSV (Excel, Numbers)" and "JSON", each handing the file made on the device to the
-  share sheet, which also saves it to Files. A new name is typed into an
-  alert; the web's sentence ("„Ben“ archiviert.", "„Ben“ gibt es schon.") stands under the list, red when refused.
-  Only a participant changes them
+  web's explanation that the due ones show after the next sync; Wechselkurse, the web's explanation, "Manuelle
+  Kurse" with "Kurs speichern" and a delete that keeps the rates of expenses using it, then the EZB-Referenzkurse the
+  device holds and those "Zuletzt verwendet"; Export (square.and.arrow.up), the switches "Ab einem Datum" and "Bis
+  zu einem Datum" with their dates "Von" and "Bis" ("„Bis“ liegt vor „Von“." in red), then "Alle Ausgaben" with "CSV
+  (Excel, Numbers)" and "JSON", each handing the file made on the device to the share sheet, which also saves it to
+  Files. A new name is typed into an alert; the web's sentence ("„Ben“ archiviert.", "„Ben“ gibt es schon.") stands
+  under the list, red when refused. Only a participant changes them
 - Empfänger: the listed payees by initial under compact headers (the initial small and secondary, tight above its
   first name) with a section index ("#" last for names without a
   letter), a search field always in view under the title, a filter for Aufgeführte, Ausgeblendete or Alle (hidden
@@ -311,8 +313,9 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   rows. Jetzt buchen, Überspringen and Löschen are swipes and the row's context menu; "+" is the only way to add
   one. Its sheet has the web's fields as grouped rows, "Alle 2 Wochen" opening a two-column wheel like the
   Calendar's (the number, Wochen or Monate), and "Löschen …" as a block of its own at the bottom
-- Without a sign-in only the sign-in screen shows: Abakus, a line that the budget lives on the user's Abakus server,
-  the server field and "Anmelden"; signing out returns to it
+- Without a sign-in only the sign-in screen shows: Abakus, a line that the budget and the Kasse live on the user's
+  Abakus server, the server field and "Anmelden"; signing out returns to it. A signed-in device that holds neither
+  area, its participant archived and the budget someone else's, shows "Keine Kasse mehr" with why and "Abmelden"
 
 ## Areas on the Mac
 

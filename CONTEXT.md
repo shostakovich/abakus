@@ -287,8 +287,8 @@ _Avoid_: Settings (it is a task, not a setting)
 
 **Settings hub**:
 The sidebar's settings mode: a way back to the area used last, then the sections grouped by area, Allgemein for
-everyone with Geräte for those who sign apps in, Kasse for its participants; Depot for everyone, so anyone may start a
-Depot, with Belegeingang once they have a portfolio. Pages live under `/settings/…`. Code: `AbakusWeb.SettingsNav`. UI "Einstellungen".
+everyone with Geräte for those who sign apps in or still have a device, Kasse for its participants; Depot for
+everyone, so anyone may start a Depot, with Belegeingang once they have a portfolio. Pages live under `/settings/…`. Code: `AbakusWeb.SettingsNav`. UI "Einstellungen".
 _Avoid_: Settings page, Mehr (that is the dock's button)
 
 ## Kasse

@@ -396,7 +396,7 @@ Accepted, 2026-11-30
 
 ## 0033. The Kasse is synced and belongs to the group
 
-Accepted, 2026-12-18 (#172). Partly replaces 0026, extends 0025 to the Kasse.
+Accepted, 2026-12-18 (#172). Partly replaces 0026, extends 0024 and 0025 to the Kasse.
 
 - **Context:** The apps should hold the Kasse offline for every participant, but sync numbers its messages per
   user and only the budget owner signs in an app (0026), while the Kasse's rows have integer ids and no owner.

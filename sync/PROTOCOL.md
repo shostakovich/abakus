@@ -416,7 +416,6 @@ never been changed through a message, so any message for it is newer.
 An app updated to hold tables or columns it ignored so far loads a fresh snapshot at its next sync, as their
 messages went past its cursor unread: it adopts the snapshot in place of its rows and keeps its unsent changes in its
 outbox, to send them as before. An app signed in before the token answer named who it is refreshes its tokens first.
-So the apps took the Kasse's tables and `transactions.kasse_expense_id`.
 
 ## Shared cases
 
