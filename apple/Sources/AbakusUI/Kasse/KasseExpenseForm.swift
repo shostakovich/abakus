@@ -143,6 +143,33 @@ public final class KasseExpenseForm: Identifiable {
         blank = KasseExpenseInput(id: id, date: today, paidById: payer)
     }
 
+    /// `Form.new_reimbursement/2`: the suggested reimbursement paid back today, to its one recipient.
+    init(reimbursement id: String, settling reimbursement: KasseReimbursement, kasse: Kasse, today: DateWithoutTime) {
+        let people = [reimbursement.fromId, reimbursement.toId]
+        expenseId = id
+        isNew = true
+        title = "Rückzahlung"
+        date = today
+        categoryId = nil
+        paidById = reimbursement.fromId
+        amountText =
+            reimbursement.cents > 0
+            ? BudgetFormatter().currencyNoSymbol(SyncFormat.amount(cents: reimbursement.cents)) : ""
+        isReimbursement = true
+        notes = ""
+        splitMode = .equal
+        rows = kasse.participants.filter { !$0.isArchived || people.contains($0.id) }.map {
+            Row(id: $0.id, name: $0.name, label: Self.label($0), isSelected: $0.id == reimbursement.toId)
+        }
+        canChangeMoney = true
+        categoryChoices = Self.categories(of: kasse, keeping: nil)
+        payerChoices = Self.people(of: kasse, keeping: [reimbursement.fromId])
+        moneySummary = []
+        suggestions = kasse.categorySuggestions
+        saved = nil
+        blank = KasseExpenseInput(id: id, date: today, paidById: reimbursement.fromId)
+    }
+
     init(editing expense: KasseExpense, kasse: Kasse) {
         expenseId = expense.id
         isNew = false

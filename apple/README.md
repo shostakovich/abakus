@@ -53,7 +53,9 @@ terms ([`../CONTEXT.md`](../CONTEXT.md)). Commands below run in this folder.
   Select All's `selectAll:`. `--ui <state>` opens a reconciliation, scheduler, account, payee settings or sign-in
   state through the view models (`rec-statement-dialog`, `rec-footer`, `sched-pane`, `sched-empty`, `sched-edit`,
   `sched-custom` with Eigene, `account-add`, `account-edit`, `account-close`, `closed-accounts`, `closed-account`,
-  `kasse` with the Kasse's account, `kasse-expenses` with the Kasse's Ausgaben, `sign-in`, `payee-settings`, `payee-settings-multi`,
+  `kasse` with the Kasse's account, `kasse-expenses` with the Kasse's Ausgaben, `kasse-expense` with an expense's
+  sheet, `kasse-balances` with its Salden, `kasse-settle` with the reimbursement Salden fills, `kasse-activity`
+  with its Aktivität, `sign-in`, `payee-settings`, `payee-settings-multi`,
   `payee-settings-empty`, `payee-settings-category`); it runs before `--ops`, so both can be
   combined. Open sheets and alerts are drawn over the window.
 

@@ -20,6 +20,9 @@ struct UIHarness {
         case kasse
         case kasseExpenses = "kasse-expenses"
         case kasseExpense = "kasse-expense"
+        case kasseBalances = "kasse-balances"
+        case kasseSettle = "kasse-settle"
+        case kasseActivity = "kasse-activity"
         case signIn = "sign-in"
         case payeeSettings = "payee-settings"
         case payeeSettingsMulti = "payee-settings-multi"
@@ -100,6 +103,16 @@ struct UIHarness {
             let form = try require(model.kasse.form)
             form.splitMode = .percent
             form.selectAllClicked()
+        case .kasseBalances:
+            model.switchArea(to: .kasse)
+            model.navigation.selection = .kasseBalances
+        case .kasseSettle:
+            model.switchArea(to: .kasse)
+            model.navigation.selection = .kasseBalances
+            model.kasseBalances.settleClicked(try require(model.kasseBalances.reimbursements.first))
+        case .kasseActivity:
+            model.switchArea(to: .kasse)
+            model.navigation.selection = .kasseActivity
         case .signIn:
             break
         case .payeeSettings:

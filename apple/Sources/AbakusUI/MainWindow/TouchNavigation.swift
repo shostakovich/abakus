@@ -3,13 +3,13 @@ import Foundation
 import Observation
 
 public enum AppTab: String, Hashable, Sendable {
-    case budget, accounts, kasseExpenses, settings
+    case budget, accounts, kasseExpenses, kasseBalances, kasseActivity, settings
 
     /// The settings belong to every area.
     public var area: AppArea? {
         switch self {
         case .budget, .accounts: .finanzen
-        case .kasseExpenses: .kasse
+        case .kasseExpenses, .kasseBalances, .kasseActivity: .kasse
         case .settings: nil
         }
     }
@@ -17,7 +17,7 @@ public enum AppTab: String, Hashable, Sendable {
     static func tabs(of area: AppArea) -> [AppTab] {
         switch area {
         case .finanzen: [.budget, .accounts, .settings]
-        case .kasse: [.kasseExpenses, .settings]
+        case .kasse: [.kasseExpenses, .kasseBalances, .kasseActivity, .settings]
         }
     }
 }
@@ -27,7 +27,7 @@ public enum PayeeRoute: Hashable, Sendable {
 }
 
 /// The iPhone's and the iPad's tabs, those of the shown area and the settings: in Finanzen the budget and the
-/// account list with a register pushed onto it, in the Kasse its expenses.
+/// account list with a register pushed onto it, in the Kasse Ausgaben, Salden and Aktivität.
 @MainActor
 @Observable
 public final class TouchNavigation {
@@ -74,7 +74,7 @@ public final class TouchNavigation {
         accountPath = register.map { [$0] } ?? []
         switch tab {
         case .budget: app.navigation.selection = .budget
-        case .kasseExpenses: app.navigation.selection = .kasseExpenses
+        case .kasseExpenses, .kasseBalances, .kasseActivity: app.navigation.selection = Self.selection(of: tab)
         case .accounts, .settings: if let register { app.navigation.selection = register }
         }
         app.navigation.onSelectionRequest { [weak self] in self?.show($0) }
@@ -85,7 +85,7 @@ public final class TouchNavigation {
         switch tab {
         case .budget: app.goToBudget()
         case .accounts: if let register = accountPath.last { app.navigation.selection = register }
-        case .kasseExpenses: app.navigation.selection = .kasseExpenses
+        case .kasseExpenses, .kasseBalances, .kasseActivity: app.navigation.selection = Self.selection(of: tab)
         case .settings: break
         }
         // Selecting a register has left the budget already.
@@ -152,7 +152,7 @@ public final class TouchNavigation {
         case .accounts:
             !accountPath.isEmpty && app.showsRegister && (app.register.isPicking || app.register.isReconciling)
         case .settings: isPickingPayees
-        case .budget, .kasseExpenses: false
+        case .budget, .kasseExpenses, .kasseBalances, .kasseActivity: false
         }
     }
 
@@ -188,6 +188,8 @@ public final class TouchNavigation {
         switch selection {
         case .budget: tab = .budget
         case .kasseExpenses: tab = .kasseExpenses
+        case .kasseBalances: tab = .kasseBalances
+        case .kasseActivity: tab = .kasseActivity
         case .allAccounts, .account:
             tab = .accounts
             if accountPath != [selection] { accountPath = [selection] }
@@ -198,7 +200,15 @@ public final class TouchNavigation {
         switch selection {
         case .account(let id): id
         case .allAccounts: EntityID.allAccounts
-        case .budget, .kasseExpenses: ""
+        case .budget, .kasseExpenses, .kasseBalances, .kasseActivity: ""
+        }
+    }
+
+    private static func selection(of tab: AppTab) -> SidebarSelection {
+        switch tab {
+        case .kasseBalances: .kasseBalances
+        case .kasseActivity: .kasseActivity
+        default: .kasseExpenses
         }
     }
 

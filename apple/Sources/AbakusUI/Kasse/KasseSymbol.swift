@@ -3,6 +3,7 @@
 public enum KasseSymbol {
     public static let reimbursement = "banknote"
     public static let balance = "scalemass"
+    public static let activity = "waveform.path.ecg"
 
     private static let keywords: [(symbol: String, words: [String])] = [
         ("cart", ["lebensmittel", "einkauf", "supermarkt", "drogerie"]),

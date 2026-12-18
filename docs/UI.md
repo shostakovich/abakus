@@ -162,8 +162,8 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   first time on the budget
 - Areas as on the web: a device signed in by a Kasse participant who owns the budget holds Finanzen and the Kasse,
   else only the one it may use. The dock holds the shown area's tabs, then Einstellungen, which belongs to both:
-  Finanzen Budget and Konten with the "+" for "Neue Buchung", the Kasse Ausgaben (receipt) with the "+" for "Ausgabe
-  hinzufügen", which only a participant has enabled. With two
+  Finanzen Budget and Konten with the "+" for "Neue Buchung", the Kasse Ausgaben (receipt), Salden (scalemass) and
+  Aktivität (waveform.path.ecg) with the "+" for "Ausgabe hinzufügen", which only a participant has enabled. With two
   areas every tab root leads its navigation bar with the shown area's symbol (wallet.bifold, receipt) as a menu,
   "Bereich wechseln", as the web's top bar does on phones: Finanzen and Kasse with the system's check mark before the
   shown one. An area comes back on the tab it was left on, and the app opens in the area last shown; ⌘B and ⌘T
@@ -190,6 +190,17 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   change as old → new with the old one struck through) and ends with "Löschen" as a block of its own, asking the
   web's "Diese Ausgabe wirklich löschen?". An expense in another currency shows its money read-only with "Betrag
   und Aufteilung dieser Ausgabe lassen sich bisher nur im Web ändern." Errors stand in red under their field
+- Salden as on the web: "Saldo pro Person", a row per person (archived ones, "(archiviert)", only while their balance
+  is not zero; the reader in semibold) with the name and the balance, green above zero and red below, over a bar to
+  either side of a line at zero, its length the web's share of the largest balance; under it the legend "mehr
+  bezahlt" and "weniger bezahlt" and the web's sentence. Then "Vorgeschlagene Rückzahlungen", a card per
+  reimbursement of the settlement, "Ben schuldet Anna" with the amount and "Als erstattet markieren", which opens the
+  expense sheet as a reimbursement filled with who pays, the recipient and the amount, and the web's hint below;
+  "Alles ausgeglichen – niemand muss etwas zurückzahlen." while there is none
+- Aktivität as on the web: the activity entries newest first under its period headings by the local day (Heute,
+  Gestern, Früher in dieser Woche, Letzte Woche, Früher in diesem Monat, …), each as in the expense's Verlauf; an
+  entry about an expense that still lives opens its sheet, one about a deleted expense or the settings opens
+  nothing. "Noch keine Aktivität." while there is none; the apps hold every entry, so nothing pages
 - Tab roots have inline titles, as the budget's month menu needs one
 - Labels end without the Mac's dialog ellipsis ("Konto bearbeiten", "Einstellungen", "Neue Kategorie"), in menus,
   buttons and the iPad's keyboard menu bar; an ellipsis that means "in progress" stays
@@ -281,8 +292,9 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
 ## Areas on the Mac
 
 - With two areas a segmented switch, Finanzen | Kasse, tops the sidebar above its entries, as on the web; with one
-  there is none. The Kasse's sidebar holds Ausgaben (receipt), without "Konto hinzufügen" in the footer. Finanzen
-  comes back on the entry it was left on, and the window opens on the area last shown
+  there is none. The Kasse's sidebar holds Ausgaben (receipt), Salden (scalemass) and Aktivität (waveform.path.ecg),
+  without "Konto hinzufügen" in the footer. Each area comes back on the entry it was left on, and the window opens
+  on the area and, in the Kasse, the entry last shown
 - Ausgaben as on the web and the iPhone: "Dein Saldo" above a row with the search field, the pickers Kategorie and
   Person, and "Filter zurücksetzen" while one is set; then the expenses under the period headings, a row with the
   category's symbol, the title (↻ for a recurring one), who paid for whom and "Dein Saldo" below it, and the
@@ -290,6 +302,10 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   expense and a double click opens one, in a form sheet with the iPhone's fields as label-left rows, "Für wen?" as
   checkboxes with each weight and share, then Verlauf; the form scrolls between the title and the buttons, and
   "Löschen" stands in red on the left of the footer
+- Salden as on the iPhone, the names, bars and balances in aligned columns at most 640 pt wide, each suggested
+  reimbursement a line with its amount and "Als erstattet markieren"
+- Aktivität as on the iPhone under "Wer hat wann was angelegt, geändert oder gelöscht."; a double click opens an
+  entry's expense while it lives
 
 ## Register
 

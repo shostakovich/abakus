@@ -10,6 +10,8 @@ final class BudgetViewSettings {
     static let budgetTab = "Budget"
     static let accountsTab = "Accounts"
     static let kasseTab = "Kasse"
+    static let kasseBalancesTab = "KasseBalances"
+    static let kasseActivityTab = "KasseActivity"
 
     private let budget: BudgetSettings?
     private let app: (any SettingsStorage)?
@@ -27,13 +29,23 @@ final class BudgetViewSettings {
 
     var opensOnBudget: Bool { budgetValue(Self.lastTabShownKey) == Self.budgetTab }
 
-    var opensOnKasse: Bool { budgetValue(Self.lastTabShownKey) == Self.kasseTab }
+    /// The Kasse's page the window was left on, if it was left in the Kasse.
+    var lastKasseSelection: SidebarSelection? {
+        switch budgetValue(Self.lastTabShownKey) {
+        case Self.kasseTab: .kasseExpenses
+        case Self.kasseBalancesTab: .kasseBalances
+        case Self.kasseActivityTab: .kasseActivity
+        default: nil
+        }
+    }
 
     func shown(_ selection: SidebarSelection) {
         let tab =
             switch selection {
             case .budget: Self.budgetTab
             case .kasseExpenses: Self.kasseTab
+            case .kasseBalances: Self.kasseBalancesTab
+            case .kasseActivity: Self.kasseActivityTab
             case .allAccounts, .account: Self.accountsTab
             }
         setBudgetValue(tab, Self.lastTabShownKey)

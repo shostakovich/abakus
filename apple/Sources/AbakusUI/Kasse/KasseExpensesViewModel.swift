@@ -115,6 +115,13 @@ public final class KasseExpensesViewModel {
         form = KasseExpenseForm(new: EntityID.createUID(), kasse: kasse, payer: reader, today: store.today())
     }
 
+    /// "Als erstattet markieren": a reimbursement of the settlement, filled for checking before it is saved.
+    public func reimbursementClicked(_ reimbursement: KasseReimbursement) {
+        guard form == nil, canAddExpense else { return }
+        form = KasseExpenseForm(
+            reimbursement: EntityID.createUID(), settling: reimbursement, kasse: kasse, today: store.today())
+    }
+
     public func expenseClicked(_ id: String) {
         guard form == nil, canAddExpense, let expense = kasse.expense(id) else { return }
         form = KasseExpenseForm(editing: expense, kasse: kasse)

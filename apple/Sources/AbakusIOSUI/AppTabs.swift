@@ -36,6 +36,20 @@
                     }
                     .toolbarVisibility(.hidden, for: .tabBar)
                 }
+                Tab(value: AppTab.kasseBalances) {
+                    NavigationStack {
+                        KasseBalancesScreen(model: model.kasseBalances)
+                            .modifier(AreaSwitch(navigation: navigation))
+                    }
+                    .toolbarVisibility(.hidden, for: .tabBar)
+                }
+                Tab(value: AppTab.kasseActivity) {
+                    NavigationStack {
+                        KasseActivityScreen(model: model.kasseActivity)
+                            .modifier(AreaSwitch(navigation: navigation))
+                    }
+                    .toolbarVisibility(.hidden, for: .tabBar)
+                }
                 Tab(value: AppTab.settings) {
                     NavigationStack(path: settingsPath) {
                         SettingsScreen(model: model.syncSettings)
@@ -94,6 +108,8 @@
                 case .budget: ("Budget", "chart.pie")
                 case .accounts: ("Konten", "building.columns")
                 case .kasseExpenses: (KasseExpensesViewModel.title, "receipt")
+                case .kasseBalances: (KasseBalancesViewModel.title, KasseSymbol.balance)
+                case .kasseActivity: (KasseActivityViewModel.title, KasseSymbol.activity)
                 case .settings: ("Einstellungen", "gearshape")
                 }
         }
@@ -213,7 +229,7 @@
                 if model.sidebar.cloudStatus.needsAttention {
                     Circle().fill(ThemeColor.negative).frame(width: 8, height: 8).offset(x: 3, y: -1)
                 }
-            case .budget, .kasseExpenses:
+            case .budget, .kasseExpenses, .kasseBalances, .kasseActivity:
                 EmptyView()
             }
         }
@@ -225,7 +241,7 @@
                 return count > 0 ? "\(count) zu bestätigen" : ""
             case .settings:
                 return model.sidebar.cloudStatus.needsAttention ? "Sync braucht Aufmerksamkeit" : ""
-            case .budget, .kasseExpenses:
+            case .budget, .kasseExpenses, .kasseBalances, .kasseActivity:
                 return ""
             }
         }

@@ -42,11 +42,30 @@ import Testing
         #expect(app.navigation.selection == .account(fixture.tagesgeld))
     }
 
+    @Test func theKasseComesBackOnThePageItWasLeftOn() {
+        let app = app(anna)
+        app.switchArea(to: .kasse)
+        app.navigation.selection = .kasseBalances
+        #expect(app.selectionTitle == "Salden")
+        app.navigation.selection = .kasseActivity
+        #expect(app.selectionTitle == "Aktivität")
+
+        app.switchArea(to: .finanzen)
+        app.switchArea(to: .kasse)
+        #expect(app.navigation.selection == .kasseActivity)
+        #expect(!app.showsRegister)
+    }
+
     @Test func theMacOpensOnTheKasseWhereItWasLeft() {
         let defaults = MemorySettingsStorage()
         app(anna, defaults: defaults).switchArea(to: .kasse)
         #expect(app(anna, defaults: defaults).navigation.selection == .kasseExpenses)
         #expect(app(nil, defaults: defaults).navigation.selection != .kasseExpenses)
+        let left = app(anna, defaults: defaults)
+        left.navigation.selection = .kasseBalances
+        #expect(app(anna, defaults: defaults).navigation.selection == .kasseBalances)
+        let participant = SyncIdentity(participantId: anna.participantId, ownsBudget: false)
+        #expect(app(participant, defaults: defaults).navigation.selection == .kasseBalances)
     }
 
     @Test func theDockHoldsTheShownAreasTabsAndTheSettings() {
@@ -57,9 +76,14 @@ import Testing
 
         tabs.switchArea(to: .kasse)
         #expect(tabs.tab == .kasseExpenses)
-        #expect(tabs.tabs == [.kasseExpenses, .settings])
+        #expect(tabs.tabs == [.kasseExpenses, .kasseBalances, .kasseActivity, .settings])
         #expect(app.navigation.selection == .kasseExpenses)
         #expect(!tabs.canAddTransaction)
+        tabs.select(.kasseBalances)
+        #expect(app.navigation.selection == .kasseBalances)
+        tabs.select(.kasseActivity)
+        #expect(app.navigation.selection == .kasseActivity)
+        tabs.select(.kasseBalances)
 
         tabs.select(.settings)
         #expect(tabs.area == .kasse)
@@ -68,6 +92,16 @@ import Testing
         tabs.goToBudget()
         #expect(tabs.area == .finanzen)
         #expect(tabs.tab == .budget)
+        tabs.switchArea(to: .kasse)
+        #expect(tabs.tab == .kasseBalances)
+    }
+
+    @Test func theTabsOpenOnTheKassePageLastShown() {
+        let defaults = MemorySettingsStorage()
+        TouchNavigation(app: app(anna, defaults: defaults)).select(.kasseActivity)
+        let tabs = TouchNavigation(app: app(anna, defaults: defaults))
+        #expect(tabs.tab == .kasseActivity)
+        #expect(tabs.area == .kasse)
     }
 
     @Test func theTabsOpenInTheAreaLastShown() {

@@ -75,6 +75,10 @@ struct MainPanel: View {
             BudgetView(model: model.budget)
         } else if model.navigation.selection == .kasseExpenses {
             KasseExpensesView(model: model.kasse)
+        } else if model.navigation.selection == .kasseBalances {
+            KasseBalancesView(model: model.kasseBalances)
+        } else if model.navigation.selection == .kasseActivity {
+            KasseActivityView(model: model.kasseActivity)
         } else if model.showsRegister {
             RegisterView(model: model.register)
         } else {

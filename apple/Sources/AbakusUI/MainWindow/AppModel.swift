@@ -15,6 +15,8 @@ public final class AppModel {
     public let register: RegisterViewModel
     public let budget: BudgetViewModel
     public let kasse: KasseExpensesViewModel
+    public let kasseBalances: KasseBalancesViewModel
+    public let kasseActivity: KasseActivityViewModel
     public let accounts: AccountsController
     public let dialogs = DialogStack()
     public internal(set) var payeeSettings: PayeeSettingsModel?
@@ -28,6 +30,7 @@ public final class AppModel {
     @ObservationIgnored private var lastDate: DateWithoutTime
     @ObservationIgnored var lastRegisterSelection: SidebarSelection?
     @ObservationIgnored private var lastFinanzenSelection: SidebarSelection?
+    @ObservationIgnored private var lastKasseSelection: SidebarSelection = .kasseExpenses
 
     public init(
         store: BudgetStore, selection: SidebarSelection? = nil,
@@ -40,17 +43,21 @@ public final class AppModel {
         self.settings = settings
         let budgetSettings = BudgetViewSettings(budget: settings, app: defaults)
         let areas = AppArea.available(to: store.identity)
+        let lastKasse = budgetSettings.lastKasseSelection
         let initial =
             selection
-            ?? (areas.contains(.kasse) && (budgetSettings.opensOnKasse || !areas.contains(.finanzen))
-                ? .kasseExpenses : budgetSettings.opensOnBudget ? .budget : Self.defaultSelection(in: store.budget))
+            ?? (areas.contains(.kasse) && (lastKasse != nil || !areas.contains(.finanzen))
+                ? lastKasse ?? .kasseExpenses
+                : budgetSettings.opensOnBudget ? .budget : Self.defaultSelection(in: store.budget))
         navigation = NavigationState(selection: initial)
         if initial.showsRegister { lastRegisterSelection = initial }
-        if initial.area == .finanzen { lastFinanzenSelection = initial }
+        if initial.area == .finanzen { lastFinanzenSelection = initial } else { lastKasseSelection = initial }
         sidebar = SidebarViewModel(store: store, navigation: navigation, defaults: defaults, budgetSettings: settings)
         register = RegisterViewModel(store: store, navigation: navigation, dialogs: dialogs)
         budget = BudgetViewModel(store: store, navigation: navigation, dialogs: dialogs, settings: budgetSettings)
         kasse = KasseExpensesViewModel(store: store, dialogs: dialogs)
+        kasseBalances = KasseBalancesViewModel(store: store, expenses: kasse)
+        kasseActivity = KasseActivityViewModel(store: store, expenses: kasse)
         if let settings { register.restoreViewStates(from: RegisterViewStateStore(settings: settings)) }
         sidebar.sync = sync
         sidebar.device = device
@@ -72,7 +79,7 @@ public final class AppModel {
             guard let self else { return }
             if old == .budget { budget.leave() }
             if new.showsRegister { lastRegisterSelection = new }
-            if new.area == .finanzen { lastFinanzenSelection = new }
+            if new.area == .finanzen { lastFinanzenSelection = new } else { lastKasseSelection = new }
             budgetSettings.shown(new)
         }
     }
@@ -82,13 +89,13 @@ public final class AppModel {
 
     public var area: AppArea { navigation.selection.area }
 
-    /// Finanzen comes back where it was left.
+    /// Each area comes back where it was left.
     public func switchArea(to area: AppArea) {
         guard area != self.area else { return }
         switch area {
         case .finanzen:
             navigation.selection = lastFinanzenSelection.flatMap(stillShown) ?? Self.defaultSelection(in: store.budget)
-        case .kasse: navigation.selection = .kasseExpenses
+        case .kasse: navigation.selection = lastKasseSelection
         }
     }
 
@@ -106,6 +113,8 @@ public final class AppModel {
         case .allAccounts: Account.allAccountsName
         case .account(let id): store.budget.account(withId: id)?.name ?? ""
         case .kasseExpenses: KasseExpensesViewModel.title
+        case .kasseBalances: KasseBalancesViewModel.title
+        case .kasseActivity: KasseActivityViewModel.title
         }
     }
 

@@ -15,6 +15,7 @@ public struct KasseActivityEntry: Identifiable, Hashable, Sendable {
     nonisolated public static let automatic = "Automatisch"
 
     public var id: String
+    public var expenseId: String?
     /// "Anna hat „Hotel“ angelegt (200,00 €).", or "Anna: Kategorie „Reise“ angelegt".
     public var text: String
     public var changes: [Change]
@@ -25,6 +26,7 @@ public struct KasseActivityEntry: Identifiable, Hashable, Sendable {
         let details = KasseActivityDetails(json: activity.details)
         let actor = activity.actorId.flatMap { names[$0] } ?? Self.automatic
         id = activity.id
+        expenseId = activity.expenseId
         if let verb = Self.verb(activity.action) {
             let amount =
                 ["expense_created", "expense_deleted"].contains(activity.action)

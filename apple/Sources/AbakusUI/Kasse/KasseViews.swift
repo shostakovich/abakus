@@ -142,3 +142,86 @@ public struct KasseActivityEntryView: View {
         .accessibilityLabel(entry.accessibilityLabel)
     }
 }
+
+/// A balance as a bar to either side of a line at zero: right and green for more paid, left and red for less.
+public struct KasseBalanceBar: View {
+    let row: KasseBalanceRow
+
+    public init(row: KasseBalanceRow) {
+        self.row = row
+    }
+
+    public var body: some View {
+        GeometryReader { proxy in
+            let half = proxy.size.width / 2
+            let length = half * CGFloat(row.width) / 100
+            ZStack(alignment: .leading) {
+                if row.width > 0 {
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(row.tone.color.opacity(0.25))
+                        .strokeBorder(row.tone.color, lineWidth: 1)
+                        .frame(width: length)
+                        .offset(x: row.tone == .positive ? half : half - length)
+                }
+                Rectangle()
+                    .fill(ThemeColor.secondaryText.opacity(0.5))
+                    .frame(width: 1)
+                    .padding(.vertical, -2)
+                    .offset(x: half - 0.5)
+            }
+        }
+        .frame(height: 12)
+        .accessibilityHidden(true)
+    }
+}
+
+/// The colours of the balance bars: "mehr bezahlt" and "weniger bezahlt".
+public struct KasseBalanceLegend: View {
+    public init() {}
+
+    public var body: some View {
+        HStack(spacing: 16) {
+            item(KasseBalancesViewModel.paidMore, ThemeColor.positive)
+            item(KasseBalancesViewModel.paidLess, ThemeColor.negative)
+        }
+        .font(.caption)
+        .foregroundStyle(ThemeColor.secondaryText)
+        .accessibilityHidden(true)
+    }
+
+    private func item(_ title: String, _ color: Color) -> some View {
+        HStack(spacing: 4) {
+            RoundedRectangle(cornerRadius: 2)
+                .fill(color.opacity(0.25))
+                .strokeBorder(color, lineWidth: 1)
+                .frame(width: 12, height: 12)
+            Text(title)
+        }
+    }
+}
+
+/// A person's name, bold for the reader.
+public struct KasseBalanceName: View {
+    let row: KasseBalanceRow
+
+    public init(row: KasseBalanceRow) {
+        self.row = row
+    }
+
+    public var body: some View {
+        Text(row.name).fontWeight(row.isReader ? .semibold : .regular).lineLimit(1)
+    }
+}
+
+/// A balance in its colour.
+public struct KasseBalanceAmount: View {
+    let row: KasseBalanceRow
+
+    public init(row: KasseBalanceRow) {
+        self.row = row
+    }
+
+    public var body: some View {
+        Text(row.amountText).monospacedDigit().foregroundStyle(row.tone.color).lineLimit(1)
+    }
+}

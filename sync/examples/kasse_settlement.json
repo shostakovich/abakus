@@ -1,0 +1,121 @@
+{
+  "description": "Kasse balances and their settlement that every reader computes alike: from expenses (who paid, the amount and each live share, in cents by participant) each person's balance, what they paid minus their shares, and the settlement, the reimbursements that bring all balances to zero, in their order: the largest debtor pays the largest creditor, ties go to the smaller id.",
+  "examples": [
+    {
+      "name": "No expenses, no balances",
+      "expenses": [],
+      "balances": {},
+      "settlement": []
+    },
+    {
+      "name": "An expense shared equally leaves the payer owed the others' shares",
+      "expenses": [
+        { "paid_by_id": "anna", "amount_cents": 3001, "shares": { "anna": 1501, "ben": 1500 } }
+      ],
+      "balances": { "anna": 1500, "ben": -1500 },
+      "settlement": [{ "from": "ben", "to": "anna", "amount_cents": 1500 }]
+    },
+    {
+      "name": "A reimbursement pays a balance back to zero, which needs no reimbursement",
+      "expenses": [
+        { "paid_by_id": "anna", "amount_cents": 3000, "shares": { "anna": 1500, "ben": 1500 } },
+        { "paid_by_id": "ben", "amount_cents": 1500, "shares": { "anna": 1500 } }
+      ],
+      "balances": { "anna": 0, "ben": 0 },
+      "settlement": []
+    },
+    {
+      "name": "Someone who only pays for others is owed it all",
+      "expenses": [
+        { "paid_by_id": "cleo", "amount_cents": 1000, "shares": { "anna": 500, "ben": 500 } }
+      ],
+      "balances": { "anna": -500, "ben": -500, "cleo": 1000 },
+      "settlement": [
+        { "from": "anna", "to": "cleo", "amount_cents": 500 },
+        { "from": "ben", "to": "cleo", "amount_cents": 500 }
+      ]
+    },
+    {
+      "name": "The largest debtor pays the largest creditor first",
+      "expenses": [
+        { "paid_by_id": "anna", "amount_cents": 5000, "shares": { "ben": 3000, "cleo": 1500, "dora": 500 } }
+      ],
+      "balances": { "anna": 5000, "ben": -3000, "cleo": -1500, "dora": -500 },
+      "settlement": [
+        { "from": "ben", "to": "anna", "amount_cents": 3000 },
+        { "from": "cleo", "to": "anna", "amount_cents": 1500 },
+        { "from": "dora", "to": "anna", "amount_cents": 500 }
+      ]
+    },
+    {
+      "name": "A debt larger than the first credit carries over to the next creditor",
+      "expenses": [
+        { "paid_by_id": "anna", "amount_cents": 2000, "shares": { "cleo": 2000 } },
+        { "paid_by_id": "ben", "amount_cents": 1000, "shares": { "cleo": 500, "dora": 500 } }
+      ],
+      "balances": { "anna": 2000, "ben": 1000, "cleo": -2500, "dora": -500 },
+      "settlement": [
+        { "from": "cleo", "to": "anna", "amount_cents": 2000 },
+        { "from": "cleo", "to": "ben", "amount_cents": 500 },
+        { "from": "dora", "to": "ben", "amount_cents": 500 }
+      ]
+    },
+    {
+      "name": "Equal balances go to the smaller id first",
+      "expenses": [
+        { "paid_by_id": "emil", "amount_cents": 100, "shares": { "dora": 100 } },
+        { "paid_by_id": "ben", "amount_cents": 100, "shares": { "cleo": 100 } }
+      ],
+      "balances": { "ben": 100, "cleo": -100, "dora": -100, "emil": 100 },
+      "settlement": [
+        { "from": "cleo", "to": "ben", "amount_cents": 100 },
+        { "from": "dora", "to": "emil", "amount_cents": 100 }
+      ]
+    },
+    {
+      "name": "The ids of the apps order ties by their text",
+      "expenses": [
+        {
+          "paid_by_id": "0190abcd-0000-7000-8000-00000000000b",
+          "amount_cents": 300,
+          "shares": {
+            "0190abcd-0000-7000-8000-00000000000a": 100,
+            "0190abcd-0000-7000-8000-000000000009": 100,
+            "0190abcd-0000-7000-8000-00000000000b": 100
+          }
+        }
+      ],
+      "balances": {
+        "0190abcd-0000-7000-8000-000000000009": -100,
+        "0190abcd-0000-7000-8000-00000000000a": -100,
+        "0190abcd-0000-7000-8000-00000000000b": 200
+      },
+      "settlement": [
+        {
+          "from": "0190abcd-0000-7000-8000-000000000009",
+          "to": "0190abcd-0000-7000-8000-00000000000b",
+          "amount_cents": 100
+        },
+        {
+          "from": "0190abcd-0000-7000-8000-00000000000a",
+          "to": "0190abcd-0000-7000-8000-00000000000b",
+          "amount_cents": 100
+        }
+      ]
+    },
+    {
+      "name": "Several expenses add up per person and the balances add up to zero",
+      "expenses": [
+        { "paid_by_id": "anna", "amount_cents": 20000, "shares": { "anna": 14000, "ben": 6000 } },
+        { "paid_by_id": "ben", "amount_cents": 4500, "shares": { "anna": 1500, "ben": 1500, "cleo": 1500 } },
+        { "paid_by_id": "cleo", "amount_cents": 1001, "shares": { "anna": 334, "ben": 334, "cleo": 333 } },
+        { "paid_by_id": "ben", "amount_cents": 2000, "shares": { "anna": 2000 } }
+      ],
+      "balances": { "anna": 2166, "ben": -1334, "cleo": -832 },
+      "settlement": [
+        { "from": "ben", "to": "anna", "amount_cents": 1334 },
+        { "from": "cleo", "to": "anna", "amount_cents": 832 }
+      ]
+    }
+  ]
+}

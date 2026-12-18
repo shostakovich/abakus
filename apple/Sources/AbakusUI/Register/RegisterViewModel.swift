@@ -93,7 +93,7 @@ public final class RegisterViewModel {
         switch navigation.selection {
         case .account(let id): id
         case .allAccounts: EntityID.allAccounts
-        case .budget, .kasseExpenses: nil
+        case .budget, .kasseExpenses, .kasseBalances, .kasseActivity: nil
         }
     }
 

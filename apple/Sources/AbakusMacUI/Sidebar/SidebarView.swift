@@ -65,13 +65,20 @@ public struct SidebarView: View {
         .padding(.vertical, 8)
     }
 
+    @ViewBuilder
     private var kasse: some View {
+        kasseEntry(KasseExpensesViewModel.title, "receipt", .kasseExpenses)
+        kasseEntry(KasseBalancesViewModel.title, KasseSymbol.balance, .kasseBalances)
+        kasseEntry(KasseActivityViewModel.title, KasseSymbol.activity, .kasseActivity)
+    }
+
+    private func kasseEntry(_ title: String, _ symbol: String, _ selection: SidebarSelection) -> some View {
         Label {
-            Text(KasseExpensesViewModel.title).lineLimit(1).foregroundStyle(colors.content)
+            Text(title).lineLimit(1).foregroundStyle(colors.content)
         } icon: {
-            SidebarIcon(systemName: "receipt")
+            SidebarIcon(systemName: symbol)
         }
-        .tag(SidebarSelection.kasseExpenses)
+        .tag(selection)
     }
 
     @ViewBuilder
