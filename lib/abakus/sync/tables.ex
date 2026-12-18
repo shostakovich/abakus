@@ -1,11 +1,11 @@
 defmodule Abakus.Sync.Tables do
   @moduledoc """
-  The synced tables (`sync/PROTOCOL.md`), parents before their parts: the user's, the Ledger's and the budget's with
-  the budget owner's accounts of reimbursements, and the group's, the Kasse's (ADR 0033). A table syncs every column of its schema but the id, the owner (a participant's
-  user, for the group's), the timestamps, what the server derives (a lookup key from the name, an expense's folded
-  title and notes) and what only the server keeps: an account's file link and a transaction's reference to the Depot.
-  An activity entry syncs its moment. A part has no owner of its own; its parent's is its. A rate travels as decimal
-  text, a recurring expense's template as one value.
+  The synced tables (`sync/PROTOCOL.md`), parents before their parts: the user's, the Ledger's and the budget's with the
+  budget owner's accounts of reimbursements, and the group's, the Kasse's (ADR 0033). A table syncs every column of its
+  schema but the id, the owner (a participant's user, for the group's), the timestamps, what the server derives (a
+  lookup key from the name, an expense's folded title and notes) and what only the server keeps: an account's file link
+  and a transaction's reference to the Depot. An activity entry syncs its moment. A part has no owner of its own; its
+  parent's is its. A rate travels as decimal text, a recurring expense's template as one value.
   """
 
   alias Abakus.Categories.{Assignment, Category, CategoryGroup, TargetSnooze, TargetVersion}

@@ -1,23 +1,24 @@
 defmodule Abakus.Sync.Incoming do
   @moduledoc """
-  Applies a device's messages (`sync/PROTOCOL.md`) in one database transaction, foreign keys checked at its end so
-  rows may come in any order; a push that leaves a row pointing at none is refused whole, and so is one with a clock
-  more than five minutes ahead of the server's time, as that clock would outrun every other writer's. Messages for
-  tables or columns the server does not sync are ignored, and so is one already stored with the same clock for the
-  same field. The rest are stored; a message for a row of another user, or pointing at one, is dropped, and so is one
-  for the user's tables unless the scope is the budget owner's, one for the group's tables (ADR 0033) unless it is an
-  active participant's, and one the Kasse does not let a device write (`Abakus.Kasse.Incoming`). A message changes its field when its clock is newer than the field's, unless
-  the field is not the device's to change (`Abakus.Sync.Authority`, `Abakus.Kasse.Incoming`) or would make a
-  transfer with the shared-expenses account (`Abakus.Kasse.BudgetLink.Incoming`); a row that does not exist yet is
-  created with the fields its messages bring and belongs to the scope's user, or to the group.
+  Applies a device's messages (`sync/PROTOCOL.md`) in one database transaction, foreign keys checked at its end so rows
+  may come in any order; a push that leaves a row pointing at none is refused whole, and so is one with a clock more
+  than five minutes ahead of the server's time, as that clock would outrun every other writer's. Messages for tables or
+  columns the server does not sync are ignored, and so is one already stored with the same clock for the same field. The
+  rest are stored; a message for a row of another user, or pointing at one, is dropped, and so is one for the user's
+  tables unless the scope is the budget owner's, one for the group's tables (ADR 0033) unless it is an active
+  participant's, and one the Kasse does not let a device write (`Abakus.Kasse.Incoming`). A message changes its field
+  when its clock is newer than the field's, unless the field is not the device's to change (`Abakus.Sync.Authority`,
+  `Abakus.Kasse.Incoming`) or would make a transfer with the shared-expenses account
+  (`Abakus.Kasse.BudgetLink.Incoming`); a row that does not exist yet is created with the fields its messages bring and
+  belongs to the scope's user, or to the group.
 
-  Then the server settles what the rules need, writing like any writer: it writes the refused fields again and
-  deletes the parts added to a led transaction and the new transfers with the shared-expenses account; an account without its transfer payee gets one; payees, or
-  categories in one group, that the messages created, renamed or moved and that share a lookup key with another one
-  are merged into the oldest; what the messages point at a merged payee points at the end of its chain of
-  successors; a deleted category without a successor or ending a cycle of successors, and a group still holding
-  categories, come back; and the Kasse's and the Depot's links leave the categories the messages deleted. The Kasse
-  settles its own (`Abakus.Kasse.Incoming`).
+  Then the server settles what the rules need, writing like any writer: it writes the refused fields again and deletes
+  the parts added to a led transaction and the new transfers with the shared-expenses account; an account without its
+  transfer payee gets one; payees, or categories in one group, that the messages created, renamed or moved and that
+  share a lookup key with another one are merged into the oldest; what the messages point at a merged payee points at
+  the end of its chain of successors; a deleted category without a successor or ending a cycle of successors, and a
+  group still holding categories, come back; and the Kasse's and the Depot's links leave the categories the messages
+  deleted. The Kasse settles its own (`Abakus.Kasse.Incoming`).
   """
 
   import Ecto.Query
@@ -32,7 +33,9 @@ defmodule Abakus.Sync.Incoming do
 
   @ahead_ms 5 * 60 * 1000
 
-  @doc "Applies the messages; `{:ok, stored}` with the messages stored, each with its `user_id`, else `{:error, reason}`."
+  @doc """
+  Applies the messages; `{:ok, stored}` with the messages stored, each with its `user_id`, else `{:error, reason}`.
+  """
   def apply(_scope, _device, []), do: {:ok, []}
 
   def apply(%Scope{} = scope, device, messages) do

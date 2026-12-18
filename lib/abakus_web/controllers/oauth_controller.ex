@@ -1,9 +1,9 @@
 defmodule AbakusWeb.OAuthController do
   @moduledoc """
   Abakus as the OAuth 2.1 authorization server of its apps (ADR 0026, `Abakus.Devices`): the metadata (RFC 8414), the
-  authorization page, where a signed-in user who may (`Abakus.Devices.may_sign_in?/1`) confirms an app's sign-in, and the token and revocation
-  endpoints. A request naming an unknown client or another redirect is answered here, never redirected (RFC 6749
-  4.1.2.1).
+  authorization page, where a signed-in user who may (`Abakus.Devices.may_sign_in?/1`) confirms an app's sign-in, and
+  the token and revocation endpoints. A request naming an unknown client or another redirect is answered here, never
+  redirected (RFC 6749 4.1.2.1).
   """
   use AbakusWeb, :controller
 

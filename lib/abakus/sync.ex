@@ -11,10 +11,10 @@ defmodule Abakus.Sync do
   A message of the user's tables belongs to the row's user, one of the Kasse's to the group (no user, ADR 0033): the
   budget owner reads their own, an active participant the group's, and a user who is neither reads none.
 
-  `apply_messages/3` takes another device's messages in one database transaction (`Abakus.Sync.Incoming`) and
-  tells the pushing user's LiveViews over PubSub (`subscribe/1`); `rewrite/3` writes fields a device may not change again,
-  unchanged. `pull/4` reads the messages after a cursor, and a device's waiting sync request
-  hears of new ones once they have committed, the server's and the devices' (`subscribe_messages/1`).
+  `apply_messages/3` takes another device's messages in one database transaction (`Abakus.Sync.Incoming`) and tells the
+  pushing user's LiveViews over PubSub (`subscribe/1`); `rewrite/3` writes fields a device may not change again,
+  unchanged. `pull/4` reads the messages after a cursor, and a device's waiting sync request hears of new ones once they
+  have committed, the server's and the devices' (`subscribe_messages/1`).
   """
 
   import Ecto.Query, only: [from: 2, dynamic: 2]
@@ -296,7 +296,8 @@ defmodule Abakus.Sync do
 
   @doc """
   Applies a device's messages for the scope's user (`Abakus.Sync.Incoming`), in one database transaction, and tells
-  the user's LiveViews and the waiting devices that read them, the group's for the Kasse. Returns `{:ok, applied}` with the number of messages stored, or `{:error, reason}`.
+  the user's LiveViews and the waiting devices that read them, the group's for the Kasse. Returns `{:ok, applied}`
+  with the number of messages stored, or `{:error, reason}`.
   """
   def apply_messages(%Scope{user: %{id: user_id}} = scope, device, messages) do
     with {:ok, stored} <- Incoming.apply(scope, device, messages) do

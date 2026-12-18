@@ -1,9 +1,9 @@
 defmodule AbakusWeb.SettingsNav do
   @moduledoc """
-  The settings hub: the sections the sidebar lists in its settings mode, grouped by area. Allgemein is everyone's,
-  but Geräte only theirs who may sign apps in or still have a device; Kasse its participants'; Depot is everyone's, since
-  anyone may start a Depot there, with Belegeingang and Steuern only once they have a portfolio. An `on_mount` hook assigns them
-  as `@settings_groups`.
+  The settings hub: the sections the sidebar lists in its settings mode, grouped by area. Allgemein is everyone's, but
+  Geräte only theirs who may sign apps in or still have a device; Kasse its participants'; Depot is everyone's, since
+  anyone may start a Depot there, with Belegeingang and Steuern only once they have a portfolio. An `on_mount` hook
+  assigns them as `@settings_groups`.
   """
   use AbakusWeb, :verified_routes
 
