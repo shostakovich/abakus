@@ -274,9 +274,32 @@ defmodule Abakus.Kasse.Incoming do
   """
   def settle(%Scope{} = scope, applied, refused, before) do
     case Enum.filter(applied, &kasse?(&1.schema)) do
-      [] when refused == [] -> :ok
-      applied -> Sync.write(fn -> settled(scope, applied, refused, before) end) |> ok()
+      [] when refused == [] ->
+        :ok
+
+      applied ->
+        last = Repo.one(from m in Message, select: coalesce(max(m.id), 0))
+
+        Repo.after_commit({__MODULE__, :budget}, fn ->
+          tell_budgets(scope, applied ++ refused, last)
+        end)
+
+        Sync.write(fn -> settled(scope, applied, refused, before) end) |> ok()
     end
+  end
+
+  # The budget link writes the budget owner's transactions, whose open budget pages hear of it like of a device's.
+  defp tell_budgets(%Scope{user: %{id: own}}, [%{device: device} | _messages], last) do
+    owners =
+      Repo.all(
+        from m in Message,
+          where:
+            m.id > ^last and m.device == "server" and not is_nil(m.user_id) and m.user_id != ^own,
+          distinct: true,
+          select: m.user_id
+      )
+
+    for owner <- owners, do: Sync.tell_synced(owner, device)
   end
 
   defp kasse?(schema), do: Tables.group?(schema) or schema == ReimbursementAccount

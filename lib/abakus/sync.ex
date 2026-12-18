@@ -306,9 +306,13 @@ defmodule Abakus.Sync do
   end
 
   defp tell_applied(user_id, device, stored) do
-    Phoenix.PubSub.broadcast(Abakus.PubSub, topic(user_id), {:synced, device})
+    tell_synced(user_id, device)
     for owner <- stored |> Enum.map(& &1.user_id) |> Enum.uniq(), do: tell_written(owner, device)
   end
+
+  @doc "Tells the user's LiveViews `{:synced, device}`: the device's messages changed the user's budget."
+  def tell_synced(user_id, device),
+    do: Phoenix.PubSub.broadcast(Abakus.PubSub, topic(user_id), {:synced, device})
 
   @doc "Subscribes to `{:synced, device}`, sent when another device's messages changed the user's budget."
   def subscribe(%Scope{user: %{id: id}}), do: Phoenix.PubSub.subscribe(Abakus.PubSub, topic(id))

@@ -186,6 +186,7 @@ defmodule Abakus.Sync.KasseDevicesTest do
     shared = account_fixture(%{name: "Gemeinsam", kind: :cash})
     {:ok, _booked} = BudgetLink.switch_on(scope_of(h.anna), shared.id)
     mac = device(h.anna, "mac")
+    Sync.subscribe(budget_scope())
     expense = Ids.generate()
 
     h.ben
@@ -196,6 +197,7 @@ defmodule Abakus.Sync.KasseDevicesTest do
     )
     |> SyncDevice.sync()
 
+    assert_received {:synced, "iphone"}
     linked = Repo.get_by!(Transaction, kasse_expense_id: expense)
     assert %Transaction{amount: -1500, account_id: account_id, led_by: :kasse} = linked
     assert account_id == shared.id
