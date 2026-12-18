@@ -10,8 +10,9 @@ defmodule Abakus.Kasse.Incoming do
   up from; such a message is refused, and the server writes the field again.
 
   Afterwards the server, writing like any writer: names the device's participant as the actor of its new activity
-  entries; deletes a live share written before the expense's money block, which an older block added and the winning
-  one did not know (ADR 0034); logs a refused name; merges live categories of one name into the oldest
+  entries; makes the shares agree with the expense's winning money block (ADR 0034), deleting a live share an older
+  block added and the winning one did not know, and giving a share the winning block wrote the `deleted_at` it wrote,
+  though a newer write had changed that alone; logs a refused name; merges live categories of one name into the oldest
   (`Abakus.Kasse.Categories.merge/2`) and points what the messages pointed at a merged category at the live one of
   its name; writes the budget link's transactions of the changed expenses, and of those whose budget account of a
   reimbursement changed, with the budget owner's scope, reconciled ones too; and, once committed, tells the web's
@@ -29,7 +30,7 @@ defmodule Abakus.Kasse.Incoming do
   alias Abakus.Kasse.Participants.Participant
   alias Abakus.Kasse.Recurring.{Job, RecurringExpense}
   alias Abakus.{Repo, Sync}
-  alias Abakus.Sync.{FieldClock, Tables}
+  alias Abakus.Sync.{FieldClock, Message, Tables}
   alias Abakus.Users.Scope
 
   @doc "The rows `{schema, id}` of the group a device may write: all but participants the server does not have."
@@ -237,7 +238,7 @@ defmodule Abakus.Kasse.Incoming do
 
   defp settled(scope, applied, refused, before) do
     with :ok <- own_entries(scope, applied),
-         :ok <- leave_older_shares(applied),
+         :ok <- agree_with_blocks(applied),
          :ok <- log_taken_names(refused),
          {:ok, before} <- merge_categories(applied, before),
          :ok <- follow_merged(applied),
@@ -264,24 +265,41 @@ defmodule Abakus.Kasse.Incoming do
 
   defp own_entries(_scope, _applied), do: :ok
 
-  # A block writes the shares its writer knew; one that an older block added stays alive unless this deletes it.
-  defp leave_older_shares(applied) do
+  # The shares follow the winning block, by the clock of the expense's money: a share it wrote is live or deleted as
+  # it wrote it, though a later write changed that alone, and one an older block added is deleted.
+  defp agree_with_blocks(applied) do
     money = Expense.money_fields()
 
     blocks =
       for %{schema: Expense, field: field, row_id: id} <- applied, field in money, do: id
 
-    ids = Enum.uniq(blocks ++ share_expense_ids(applied))
+    shares =
+      blocks
+      |> Enum.concat(share_expense_ids(applied))
+      |> Enum.uniq()
+      |> in_chunks(&block_shares/1)
+      |> Enum.group_by(&as_block/1, &elem(&1, 0))
 
-    older = in_chunks(ids, &older_shares/1)
-
-    for chunk <- Enum.chunk_every(older, 1000),
+    for chunk <- Enum.chunk_every(Map.get(shares, :deleted, []), 1000),
         do: Sync.delete_all(from s in ExpenseShare, where: s.id in ^chunk)
+
+    for chunk <- Enum.chunk_every(Map.get(shares, :live, []), 1000),
+        do:
+          Sync.update_all(from(s in ExpenseShare, where: s.id in ^chunk), set: [deleted_at: nil])
 
     :ok
   end
 
-  defp older_shares(expense_ids) do
+  defp as_block({_id, true, clock, block, _written}) when is_nil(clock) or clock < block,
+    do: :deleted
+
+  defp as_block({_id, true, block, block, written}) when written not in [nil, "null"],
+    do: :deleted
+
+  defp as_block({_id, false, block, block, "null"}), do: :live
+  defp as_block(_share), do: :as_it_is
+
+  defp block_shares(expense_ids) do
     Repo.all(
       from s in ExpenseShare,
         join: e in FieldClock,
@@ -290,10 +308,12 @@ defmodule Abakus.Kasse.Incoming do
             e.column == "amount_cents",
         left_join: f in FieldClock,
         on: f.table == "kasse_expense_shares" and f.row_id == s.id and f.column == "amount_cents",
-        where:
-          s.expense_id in ^expense_ids and is_nil(s.deleted_at) and
-            (is_nil(f.clock) or f.clock < e.clock),
-        select: s.id
+        left_join: m in Message,
+        on:
+          m.table == "kasse_expense_shares" and m.row_id == s.id and m.column == "deleted_at" and
+            m.clock == e.clock,
+        where: s.expense_id in ^expense_ids,
+        select: {s.id, is_nil(s.deleted_at), f.clock, e.clock, m.value}
     )
   end
 

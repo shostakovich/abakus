@@ -251,8 +251,10 @@ expense's `recurring_expense_id` other than above, or one that with its `date` w
 date. After applying the messages it writes like any writer:
 
 - the device's participant as the `actor_id` of the new activity entries that name another or none;
-- a deleted share for every live share of an expense the messages changed whose `amount_cents` is older than the
-  expense's: an older money block (ADR 0034) added it, and the winning one did not know it;
+- the shares of an expense whose money or shares the messages changed as its winning money block (ADR 0034) has
+  them, the block whose clock the expense's `amount_cents` has: a deleted share for every live share whose
+  `amount_cents` is older, as an older block added it and the winning one did not know it, and for a share the
+  winning block wrote, the `deleted_at` that block wrote, live or deleted, where a newer write changed only that;
 - an activity entry for a refused name;
 - the merge of live categories of one name (regardless of ASCII case) into the oldest, the one with the smallest id:
   the others' expenses and the templates of recurring expenses point at it, the budget link's category mapping

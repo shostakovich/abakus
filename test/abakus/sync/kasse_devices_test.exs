@@ -707,6 +707,83 @@ defmodule Abakus.Sync.KasseDevicesTest do
     end
   end
 
+  describe "a money block that loses a share's deleted_at to the server's newer write" do
+    setup %{h: h} do
+      expense = create!(equal(h, "Markt", 3000, "2026-11-02", h.anna, [h.anna, h.ben]), h.anna)
+      ipad = device(h.ben, "ipad")
+
+      block = fn device, cents, people, gone, minute ->
+        share = fn person, fields ->
+          {"kasse_expense_shares", Ids.kasse_expense_share(expense.id, person),
+           Map.merge(%{expense_id: expense.id, participant_id: person, weight: 1}, fields)}
+        end
+
+        SyncDevice.write(
+          device,
+          [{"kasse_expenses", expense.id, %{amount_cents: cents, original_amount: cents}}] ++
+            for(
+              person <- people,
+              do: share.(person, %{amount_cents: div(cents, length(people)), deleted_at: nil})
+            ) ++
+            for(
+              person <- gone,
+              do: share.(person, %{amount_cents: 0, deleted_at: DateTime.to_iso8601(at(minute))})
+            ),
+          at(minute)
+        )
+      end
+
+      everyone = [h.anna, h.ben, h.cleo]
+      mac = h.anna |> device("mac") |> block.(3000, everyone, [], 1) |> SyncDevice.push()
+      iphone = device(h.cleo, "iphone")
+      ipad = block.(ipad, 4000, [h.anna, h.ben], [], 2)
+      mac = block.(mac, 6000, everyone, [], 3)
+
+      fix_now(at(4))
+      ipad = SyncDevice.sync(ipad)
+      fix_now(at(5))
+      mac = SyncDevice.sync(mac)
+
+      %{expense: expense, block: block, mac: mac, ipad: ipad, iphone: iphone}
+    end
+
+    defp live_shares(expense) do
+      shares =
+        Repo.all(from s in ExpenseShare, where: s.expense_id == ^expense.id, order_by: s.id)
+
+      {shares, shares |> Enum.filter(&is_nil(&1.deleted_at)) |> Enum.map(& &1.amount_cents)}
+    end
+
+    test "brings back a share the server deleted for an older block", c do
+      ipad = SyncDevice.pull(c.ipad)
+
+      assert Repo.get!(Expense, c.expense.id).amount_cents == 6000
+      assert {shares, [2000, 2000, 2000]} = live_shares(c.expense)
+
+      for device <- [c.mac, ipad],
+          share <- shares,
+          do: SyncDevice.assert_converged(device, ExpenseShare, share.id)
+    end
+
+    test "deletes a share it deleted that the server brought back", %{h: h} = c do
+      fix_now(at(6))
+
+      iphone =
+        c.iphone
+        |> c.block.(3000, [h.anna, h.ben], [h.cleo], 4)
+        |> SyncDevice.sync()
+
+      mac = SyncDevice.pull(c.mac)
+
+      assert Repo.get!(Expense, c.expense.id).amount_cents == 3000
+      assert {shares, [1500, 1500]} = live_shares(c.expense)
+
+      for device <- [mac, iphone],
+          share <- shares,
+          do: SyncDevice.assert_converged(device, ExpenseShare, share.id)
+    end
+  end
+
   test "a device's group name, person and new category count on the server", %{h: h} do
     sport = Ids.generate()
     archived = "2026-11-10T09:01:00.000000Z"
