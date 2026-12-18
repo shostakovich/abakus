@@ -62,6 +62,7 @@ struct KasseRatesView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear(perform: model.shown)
         .alert(
             model.deleteQuestion,
             isPresented: Binding(get: { model.pendingDeletion != nil }, set: { if !$0 { model.cancelDeletion() } })

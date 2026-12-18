@@ -40,6 +40,7 @@
             .navigationTitle(KasseExportViewModel.title)
             .navigationBarTitleDisplayMode(.inline)
             .scrollsUnderDock()
+            .onAppear(perform: model.shown)
         }
 
         private func datePicker(_ label: String, _ date: Binding<DateWithoutTime>) -> some View {

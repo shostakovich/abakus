@@ -55,6 +55,20 @@ import Testing
         #expect(store.kasse.rate(of: "USD", on: Self.today, today: Self.today, ecb: store.ecbRates)?.source == .manual)
     }
 
+    @Test func theOfferedDateMovesOnWithTheDayAndAChosenOneStays() {
+        var today = Self.today
+        let model = KasseRatesViewModel(
+            store: BudgetStore(budget: RegisterFixture().budget, kasse: store.kasse, today: { today }))
+        today = DateWithoutTime(year: 2026, month: 11, day: 7)
+        model.shown()
+        #expect(model.date == today)
+
+        model.date = DateWithoutTime(year: 2026, month: 11, day: 1)
+        today = DateWithoutTime(year: 2026, month: 11, day: 8)
+        model.shown()
+        #expect(model.date == DateWithoutTime(year: 2026, month: 11, day: 1))
+    }
+
     @Test func whatDoesNotReadOrTheKasseRefusesStandsAtItsField() {
         let model = KasseRatesViewModel(store: store)
         model.currencyText = "eur"

@@ -73,6 +73,7 @@
             .navigationTitle(KasseRatesViewModel.title)
             .navigationBarTitleDisplayMode(.inline)
             .scrollsUnderDock()
+            .onAppear(perform: model.shown)
             .alert(
                 model.deleteQuestion,
                 isPresented: Binding(

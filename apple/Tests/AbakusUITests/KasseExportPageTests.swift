@@ -57,6 +57,18 @@ import Testing
         #expect(model.item(.csv).filename == "kasse-ausgaben-ab-2026-09-01.csv")
     }
 
+    @Test func theOfferedDatesMoveOnWithTheDayAndAChosenOneStays() {
+        var today = Self.today
+        let model = KasseExportViewModel(
+            store: BudgetStore(budget: RegisterFixture().budget, kasse: Self.kasse, today: { today }))
+        model.from = DateWithoutTime(year: 2026, month: 9, day: 1)
+        today = DateWithoutTime(year: 2026, month: 10, day: 4)
+        model.shown()
+
+        #expect(model.from == DateWithoutTime(year: 2026, month: 9, day: 1))
+        #expect(model.to == today)
+    }
+
     @Test func refusesAnEndBeforeTheStart() {
         let model = KasseExportViewModel(store: store)
         model.limitsTo = true

@@ -35,6 +35,7 @@ struct KasseExportView: View {
             }
         }
         .formStyle(.grouped)
+        .onAppear(perform: model.shown)
         .fileExporter(
             isPresented: Binding(get: { saving != nil }, set: { if !$0 { saving = nil } }), item: saving,
             contentTypes: saving.map { [$0.contentType] } ?? [], defaultFilename: saving?.filename,

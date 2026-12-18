@@ -63,6 +63,7 @@ public final class KasseRatesViewModel {
     private let formatter = BudgetFormatter()
     public var currencyText = "" { didSet { errors[.currency] = nil } }
     public var date: DateWithoutTime
+    @ObservationIgnored private var defaultDate: DateWithoutTime
     public var rateText = "" { didSet { errors[.rate] = nil } }
     public private(set) var errors: [KasseManualRateField: String] = [:]
     /// What the last save or deletion did: "Kurs für USD gespeichert."
@@ -73,6 +74,13 @@ public final class KasseRatesViewModel {
     public init(store: BudgetStore) {
         self.store = store
         date = store.today()
+        defaultDate = store.today()
+    }
+
+    /// A date left as it was offered moves on to today.
+    public func shown() {
+        if date == defaultDate { date = store.today() }
+        defaultDate = store.today()
     }
 
     /// Only a participant changes the Kasse, as the activity log names them.
@@ -139,6 +147,7 @@ public final class KasseRatesViewModel {
             currencyText = ""
             rateText = ""
             date = store.today()
+            defaultDate = date
             errors = [:]
         } catch let error as KasseManualRateError {
             errors = error.messages

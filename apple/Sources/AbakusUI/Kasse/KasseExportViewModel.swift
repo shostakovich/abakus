@@ -26,6 +26,7 @@ public final class KasseExportViewModel {
     public var from: DateWithoutTime
     public var limitsTo = false
     public var to: DateWithoutTime
+    @ObservationIgnored private var defaultDate: DateWithoutTime
     /// Why saving the file failed, on the Mac.
     public private(set) var saveError: String?
 
@@ -33,6 +34,15 @@ public final class KasseExportViewModel {
         self.store = store
         from = store.today()
         to = store.today()
+        defaultDate = store.today()
+    }
+
+    /// Dates left as they were offered move on to today.
+    public func shown() {
+        let today = store.today()
+        if from == defaultDate { from = today }
+        if to == defaultDate { to = today }
+        defaultDate = today
     }
 
     public var period: KasseExportPeriod {
