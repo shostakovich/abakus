@@ -21,9 +21,9 @@ Abakus for the Mac, iPhone and iPad is the Swift package in `apple/`, with its o
 
 ## Conventions
 
-- Schemas `use Abakus.Schema` (`:utc_datetime_usec` timestamps), the Ledger's and the budget's with UUID ids
-  (`use Abakus.Schema, uuid: true`, ADR 0025). Migrations are recorded in production: add new ones, leave old ones
-  as they are; releases run them via `Abakus.Release.migrate/0`.
+- Schemas `use Abakus.Schema` (`:utc_datetime_usec` timestamps), the Ledger's, the budget's and the Kasse's with
+  UUID ids (`use Abakus.Schema, uuid: true`, ADRs 0025, 0033). Migrations are recorded in production: add new ones,
+  leave old ones as they are; releases run them via `Abakus.Release.migrate/0`.
 - Every write to a synced table (`Abakus.Sync.Tables`) goes through `Abakus.Sync`, so it becomes messages (ADR
   0024). Synced rows are tombstoned with `deleted_at`, never removed.
 - DB tests run synchronously with `pool_size: 1` (SQLite is busy otherwise).

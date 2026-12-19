@@ -12,7 +12,7 @@ defmodule Abakus.Kasse.Balances do
   alias Abakus.Users.Scope
 
   @doc "The balance of everybody who paid or shares an expense, by participant id."
-  @spec balances(Scope.t()) :: %{integer() => integer()}
+  @spec balances(Scope.t()) :: %{Ecto.UUID.t() => integer()}
   def balances(%Scope{} = scope) do
     Access.check!(scope)
     all()
@@ -25,7 +25,7 @@ defmodule Abakus.Kasse.Balances do
   def balance(%Scope{} = scope), do: balance_of(Access.person!(scope).id)
 
   @doc "The balance of one person, for the Kasse's own checks."
-  @spec balance_of(integer()) :: integer()
+  @spec balance_of(Ecto.UUID.t()) :: integer()
   def balance_of(participant_id), do: Map.get(all(), participant_id, 0)
 
   @doc "The transfers that settle all balances."

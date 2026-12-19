@@ -18,6 +18,7 @@ defmodule Abakus.MCP.ToolsTest do
   @all_people "Available: Anna, Ben, Cleo, Dora, Emil."
   @active_people "Available: Anna, Ben, Cleo, Dora."
   @unknown_category ~s(Unknown category "Yacht". Available: #{@categories}.)
+  @id "[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}"
   @rule "expected digits with at most 2 decimal places after a dot and no thousands separator"
 
   setup do
@@ -107,9 +108,27 @@ defmodule Abakus.MCP.ToolsTest do
     )
 
     ok("create_expense", ~s({"title":"Taxi","amount":"10","currency":"USD","paid_by":"Ben"}))
+    settle_taxi()
 
     Expenses.list_expenses(Scope.system(), [reimbursement: nil], sort: :date_asc)
     |> Map.new(&{&1.title, &1.id})
+  end
+
+  # The Taxi's two odd cents go by its random id; they go to Anna and Dora, as by the rotation 3.
+  defp settle_taxi do
+    [taxi] = Expenses.list_expenses(Scope.system(), q: "Taxi")
+
+    for share <- taxi.shares do
+      cents =
+        if share.participant_id in [
+             hd(taxi.shares).participant_id,
+             List.last(taxi.shares).participant_id
+           ], do: 223, else: 222
+
+      Repo.update_all(where(Abakus.Kasse.Expenses.ExpenseShare, id: ^share.id),
+        set: [amount_cents: cents]
+      )
+    end
   end
 
   test "people and categories come from the app" do
@@ -1182,8 +1201,10 @@ defmodule Abakus.MCP.ToolsTest do
              ok("activity", %{"expense_id" => expense.id})["entries"]
 
     for {args, message} <- [
-          {%{"expense_id" => -1}, "expense_id and before_id must be positive."},
-          {%{"before_id" => 0}, "expense_id and before_id must be positive."},
+          {%{"expense_id" => "1"},
+           "expense_id must be an id as search_expenses or activity list it."},
+          {%{"before_id" => "abc"},
+           "before_id must be an id as search_expenses or activity list it."},
           {%{"limit" => 0}, "limit must be between 1 and 500."},
           {%{"person" => "Zoe"}, ~s(Unknown person "Zoe". #{@all_people})},
           {%{"from" => "2026-10-03", "to" => "2026-10-02"},
@@ -1231,16 +1252,16 @@ defmodule Abakus.MCP.ToolsTest do
     assert text =~ "GROUP BY 1 ORDER BY 2 DESC;\n\nPeople (id: name): "
 
     assert text =~
-             ~r/People \(id: name\): \d+: Anna, \d+: Ben, \d+: Cleo, \d+: Dora, \d+: Emil \(archived\)\n/
+             ~r/People \(id: name\): #{@id}: Anna, #{@id}: Ben, #{@id}: Cleo, #{@id}: Dora, #{@id}: Emil \(archived\)\n/
 
-    assert text =~ ~r/\d+: Gesundheit \(archived\)/
+    assert text =~ ~r/#{@id}: Gesundheit \(archived\)/
     assert text =~ "title_folded"
 
     tables = for [_, table] <- Regex.scan(~r/^CREATE TABLE "(\w+)"/m, text), do: table
 
     assert tables ==
-             ~w(kasse_participants kasse_categories kasse_settings kasse_recurring_expenses kasse_expenses
-                kasse_expense_shares kasse_activities exchange_rates)
+             ~w(exchange_rates kasse_participants kasse_categories kasse_settings kasse_recurring_expenses
+                kasse_expenses kasse_expense_shares kasse_activities kasse_manual_rates)
 
     decode_refusal("schema", %{"table" => "expenses"}, "table")
   end
@@ -1263,7 +1284,7 @@ defmodule Abakus.MCP.ToolsTest do
              Enum.map(
                Enum.sort(
                  ~w(exchange_rates kasse_activities kasse_categories kasse_expense_shares kasse_expenses
-                     kasse_participants kasse_recurring_expenses kasse_settings)
+                     kasse_manual_rates kasse_participants kasse_recurring_expenses kasse_settings)
                ),
                &[&1]
              )

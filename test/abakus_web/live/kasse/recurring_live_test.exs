@@ -104,7 +104,8 @@ defmodule AbakusWeb.Kasse.RecurringLiveTest do
              "Wiederholung gelöscht. Bereits angelegte Ausgaben bleiben erhalten."
 
     refute has_element?(view, "#rule-#{rule.id}")
-    assert [%Expense{recurring_expense_id: nil}] = Expenses.list_expenses(Scope.system())
+    assert [%Expense{} = expense] = Expenses.list_expenses(Scope.system())
+    refute Expense.recurring?(expense)
   end
 
   test "a rule that is gone meanwhile", %{conn: conn, h: h} do

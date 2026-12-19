@@ -1,9 +1,9 @@
 defmodule Abakus.MCP.SqlSandbox do
   @moduledoc """
-  Runs one query on an in-memory copy of the tables the MCP may see; no other table is ever
-  copied. The copy comes from the database file, attached read-only and detached again; then
-  the connection only reads (`query_only`) and may neither attach nor run pragmas. The query is
-  embedded as a subquery that SQLite must compile whole, so only a single SELECT runs, and is
+  Runs one query on an in-memory copy of the tables the MCP may see; no other table is ever copied, and of the
+  categories, shares and manual rates only the live rows, not the tombstones. The copy comes from the database file,
+  attached read-only and detached again; then the connection only reads (`query_only`) and may neither attach nor run
+  pragmas. The query is embedded as a subquery that SQLite must compile whole, so only a single SELECT runs, and is
   cancelled after 2 seconds, the copy included.
   """
 
@@ -11,7 +11,8 @@ defmodule Abakus.MCP.SqlSandbox do
   alias Exqlite.Sqlite3
 
   @exposed ~w(kasse_participants kasse_categories kasse_expenses kasse_expense_shares kasse_recurring_expenses
-               kasse_activities kasse_settings exchange_rates)
+               kasse_activities kasse_settings kasse_manual_rates exchange_rates)
+  @live_only ~w(kasse_categories kasse_expense_shares kasse_manual_rates)
   @max_query 100_000
   @max_cell 2000
   # Enough bytes for 2000 characters of up to four bytes each.
@@ -155,8 +156,11 @@ defmodule Abakus.MCP.SqlSandbox do
   end
 
   defp create_one(db, ["table", name, _table, sql]) do
+    live = if name in @live_only, do: " WHERE deleted_at IS NULL", else: ""
+
     with :ok <- Sqlite3.execute(db, sql),
-         do: Sqlite3.execute(db, ~s|INSERT INTO main."#{name}" SELECT * FROM src."#{name}"|)
+         do:
+           Sqlite3.execute(db, ~s|INSERT INTO main."#{name}" SELECT * FROM src."#{name}"#{live}|)
   end
 
   defp create_one(db, [_index, _name, _table, sql]), do: Sqlite3.execute(db, sql)

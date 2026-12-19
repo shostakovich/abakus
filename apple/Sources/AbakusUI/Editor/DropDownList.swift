@@ -95,9 +95,11 @@ package struct DropDownCatalog {
         return items
     }
 
-    /// The list shows only the account name.
+    /// The list shows only the account name; money with the shared-expenses account is a reimbursement, entered in
+    /// the Kasse.
     private func transferItems(excludingAccount accountId: String?) -> [DropDownItem] {
-        (budget.accounts(in: .budgetAccounts) + budget.accounts(in: .offBudgetAccounts)).filter { $0.id != accountId }
+        (budget.accounts(in: .budgetAccounts) + budget.accounts(in: .offBudgetAccounts))
+            .filter { $0.id != accountId && !$0.sharedExpenses }
             .map { account in
                 DropDownItem(
                     id: "transfer:" + account.id, kind: .transfer(accountName: account.name),

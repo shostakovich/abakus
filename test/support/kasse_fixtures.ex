@@ -8,6 +8,10 @@ defmodule Abakus.KasseFixtures do
   alias Abakus.Kasse.{Categories, Expenses, Participants}
   alias Abakus.Users.Scope
 
+  @doc "An expense id whose odd cent goes by `rotation` (`Abakus.Kasse.Split.rotation/1`)."
+  def expense_id(rotation) when rotation in 0..9,
+    do: "01890a5d-ac96-774b-bcce-00000000000#{rotation}"
+
   def household do
     [anna, ben, cleo] =
       for name <- ~w(Anna Ben Cleo) do
@@ -70,9 +74,12 @@ defmodule Abakus.KasseFixtures do
   def scope_of(participant_id),
     do: Scope.for_participant(Participants.get_participant!(Scope.system(), participant_id))
 
-  @doc "An expense created by the person with `actor_id`, or by the system without one."
-  def create!(attrs, actor_id \\ nil) do
-    {:ok, expense} = Expenses.create_expense(scope(actor_id), attrs)
+  @doc """
+  An expense created by the person with `actor_id`, or by the system without one; options as
+  `Abakus.Kasse.Expenses.create_expense/3`.
+  """
+  def create!(attrs, actor_id \\ nil, opts \\ []) do
+    {:ok, expense} = Expenses.create_expense(scope(actor_id), attrs, opts)
     expense
   end
 

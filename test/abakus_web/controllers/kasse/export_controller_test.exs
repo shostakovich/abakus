@@ -40,7 +40,7 @@ defmodule AbakusWeb.Kasse.ExportControllerTest do
              "text/csv; charset=utf-8",
              "kasse-ausgaben-#{suffix}.csv"
            ) =~
-             "1;01.09.2026;Rewe"
+             ~r/\n[0-9a-f-]{36};01\.09\.2026;Rewe/
 
     assert download(
              conn,

@@ -4,7 +4,7 @@ defmodule Abakus.Kasse.Participants.Participant do
   never deleted: old expenses keep them.
   """
 
-  use Abakus.Schema
+  use Abakus.Schema, uuid: true
 
   import Ecto.Changeset
 
@@ -16,7 +16,7 @@ defmodule Abakus.Kasse.Participants.Participant do
     field :email, :string, virtual: true
     field :archived_at, :utc_datetime_usec
 
-    belongs_to :user, User
+    belongs_to :user, User, type: :id
 
     timestamps()
   end

@@ -9,6 +9,9 @@ final class BudgetViewSettings {
     static let headerExpandedKey = "budgetHeaderExpanded"
     static let budgetTab = "Budget"
     static let accountsTab = "Accounts"
+    static let kasseTab = "Kasse"
+    static let kasseBalancesTab = "KasseBalances"
+    static let kasseActivityTab = "KasseActivity"
 
     private let budget: BudgetSettings?
     private let app: (any SettingsStorage)?
@@ -24,9 +27,28 @@ final class BudgetViewSettings {
         set { setBudgetValue(newValue?.monthKey, Self.lastSelectedMonthKey) }
     }
 
-    var opensOnBudget: Bool {
-        get { budgetValue(Self.lastTabShownKey) == Self.budgetTab }
-        set { setBudgetValue(newValue ? Self.budgetTab : Self.accountsTab, Self.lastTabShownKey) }
+    var opensOnBudget: Bool { budgetValue(Self.lastTabShownKey) == Self.budgetTab }
+
+    /// The Kasse's page the window was left on, if it was left in the Kasse.
+    var lastKasseSelection: SidebarSelection? {
+        switch budgetValue(Self.lastTabShownKey) {
+        case Self.kasseTab: .kasseExpenses
+        case Self.kasseBalancesTab: .kasseBalances
+        case Self.kasseActivityTab: .kasseActivity
+        default: nil
+        }
+    }
+
+    func shown(_ selection: SidebarSelection) {
+        let tab =
+            switch selection {
+            case .budget: Self.budgetTab
+            case .kasseExpenses: Self.kasseTab
+            case .kasseBalances: Self.kasseBalancesTab
+            case .kasseActivity: Self.kasseActivityTab
+            case .allAccounts, .account: Self.accountsTab
+            }
+        setBudgetValue(tab, Self.lastTabShownKey)
     }
 
     var isHeaderExpanded: Bool {

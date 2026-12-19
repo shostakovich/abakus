@@ -6,15 +6,15 @@ defmodule Abakus.Kasse.Expenses.Form do
 
   `changeset/3` also follows what one edit implies for the rest: a new split mode fills in even
   weights, a reimbursement goes to one recipient, a new currency drops the rate, a typed rate
-  is manual, and a title suggests a category. `preview/2` splits the amount as entered;
-  `input/1` reads a valid form into an expense input.
+  is manual, and a title suggests a category. `preview/1` splits the amount as entered, by the
+  id the expense has or will get; `input/1` reads a valid form into an expense input.
   """
 
   use Abakus.Schema
 
   import Ecto.Changeset
 
-  alias Abakus.Format
+  alias Abakus.{Format, Ids}
   alias Abakus.Kasse.{Dates, Split, Suggestions}
   alias Abakus.Kasse.Expenses.Expense
   alias Abakus.Money
@@ -38,10 +38,10 @@ defmodule Abakus.Kasse.Expenses.Form do
 
   @primary_key false
   embedded_schema do
-    field :expense_id, :integer
+    field :expense_id, Ecto.UUID
     field :title, :string, default: ""
     field :date, :string, default: ""
-    field :category_id, :integer
+    field :category_id, Ecto.UUID
     field :category_suggested, :boolean, default: false
     field :currency, :string, default: "EUR"
     field :currency_other, :string, default: ""
@@ -49,14 +49,15 @@ defmodule Abakus.Kasse.Expenses.Form do
     field :rate, :string, default: ""
     field :rate_source, Ecto.Enum, values: [:ecb, :manual]
     field :rate_hint, :string
-    field :paid_by_id, :integer
+    field :paid_by_id, Ecto.UUID
     field :notes, :string, default: ""
     field :reimbursement, :boolean, default: false
     field :split_mode, Ecto.Enum, values: Split.modes(), default: :equal
     field :budget_account_id, Ecto.UUID
+    field :saved_split, :any, virtual: true
 
     embeds_many :rows, Row,
-      primary_key: {:participant_id, :integer, autogenerate: false},
+      primary_key: {:participant_id, Ecto.UUID, autogenerate: false},
       on_replace: :delete do
       field :name, :string
       field :archived, :boolean, default: false
@@ -69,8 +70,8 @@ defmodule Abakus.Kasse.Expenses.Form do
   def common_currencies, do: @common_currencies
 
   @doc """
-  A blank form for `today`, paid by `:participant_id`, shared by every active person of
-  `people`. With `reimbursement: true` it pays `:amount_cents` back from `:from` to `:to`.
+  A blank form for `today` with the id the new expense will get, paid by `:participant_id`, shared by every active
+  person of `people`. With `reimbursement: true` it pays `:amount_cents` back from `:from` to `:to`.
   """
   def new(people, opts) do
     if Keyword.get(opts, :reimbursement, false) do
@@ -79,6 +80,7 @@ defmodule Abakus.Kasse.Expenses.Form do
       paid_by = opts[:participant_id]
 
       %__MODULE__{
+        expense_id: Ids.generate(),
         date: Date.to_iso8601(Keyword.fetch!(opts, :today)),
         paid_by_id: paid_by,
         rows:
@@ -96,6 +98,7 @@ defmodule Abakus.Kasse.Expenses.Form do
     paid_by = opts[:from] || opts[:participant_id]
 
     %__MODULE__{
+      expense_id: Ids.generate(),
       title: Expense.reimbursement_title(),
       date: Date.to_iso8601(Keyword.fetch!(opts, :today)),
       amount: prefilled_amount(opts[:amount_cents]),
@@ -129,6 +132,7 @@ defmodule Abakus.Kasse.Expenses.Form do
         notes: expense.notes,
         reimbursement: expense.reimbursement,
         split_mode: expense.split_mode,
+        saved_split: saved_split(expense),
         rows:
           for person <- people,
               share <- [shares[person.id]],
@@ -138,6 +142,11 @@ defmodule Abakus.Kasse.Expenses.Form do
       },
       amount_fields(expense)
     )
+  end
+
+  defp saved_split(expense) do
+    {Expense.split_inputs(%{expense | parts: expense.shares}),
+     Map.new(expense.shares, &{&1.participant_id, &1.amount_cents})}
   end
 
   defp amount_fields(%Expense{original_currency: currency} = expense) do
@@ -394,13 +403,12 @@ defmodule Abakus.Kasse.Expenses.Form do
 
   @doc """
   The split of the amount as entered, as the form shows it while typing: the amount in euro cents
-  (nil until it is valid), the cents of each selected person (by the largest remainder with
-  `rotation`, the expense id), and a hint on the sum of percentages or amounts.
+  (nil until it is valid), the cents of each selected person (by the largest remainder, ties by the expense's id, or
+  as saved while the split is), and a hint on the sum of percentages or amounts.
   """
-  def preview(%Ecto.Changeset{} = changeset, rotation),
-    do: changeset |> apply_changes() |> preview(rotation)
+  def preview(%Ecto.Changeset{} = changeset), do: changeset |> apply_changes() |> preview()
 
-  def preview(%__MODULE__{} = form, rotation) do
+  def preview(%__MODULE__{} = form) do
     currency =
       case currency_code(form) do
         "" -> "EUR"
@@ -413,14 +421,16 @@ defmodule Abakus.Kasse.Expenses.Form do
     cond do
       not (is_integer(total) and total > 0) -> %{eur_cents: nil, sum: nil, shares: %{}}
       selected == [] -> %{eur_cents: total, sum: nil, shares: %{}}
-      true -> split_preview(form, currency, total, selected, rotation)
+      true -> split_preview(form, currency, total, selected)
     end
   end
 
-  defp split_preview(form, currency, total, selected, rotation) do
+  defp split_preview(form, currency, total, selected) do
     mode = form |> change() |> mode()
     decimals = if mode == :amount, do: Money.decimals(currency), else: 2
     weights = Enum.map(selected, &preview_weight(mode, currency, &1.weight))
+
+    rotation = Split.rotation(form.expense_id)
 
     {sum, shares} =
       if Enum.all?(weights, &(is_integer(&1) and &1 >= 0)),
@@ -429,12 +439,20 @@ defmodule Abakus.Kasse.Expenses.Form do
 
     ids = Enum.map(selected, & &1.participant_id)
 
+    shares =
+      shares && (saved_shares(form.saved_split, {mode, total, Enum.zip(ids, weights)}) || shares)
+
     %{
       eur_cents: total,
       sum: sum,
       shares: if(shares, do: Map.new(Enum.zip(ids, shares)), else: %{})
     }
   end
+
+  defp saved_shares({inputs, shares}, inputs),
+    do: Enum.map(Enum.sort(Map.keys(shares)), &shares[&1])
+
+  defp saved_shares(_saved, _inputs), do: nil
 
   defp eur_total(form, "EUR"), do: ok_or_nil(Money.parse(form.amount, 2))
 

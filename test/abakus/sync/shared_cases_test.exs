@@ -1,15 +1,19 @@
 defmodule Abakus.Sync.SharedCasesTest do
   @moduledoc """
   Runs the shared cases of `sync/cases/`: the setup's messages, then each device's in every order, must give the
-  rows and the budget figures the case expects.
+  rows, the budget figures and the Kasse balances the case expects. A case of the Kasse names its participants by
+  device; each device pushes as its participant, the setup as the first.
   """
 
   use Abakus.DataCase
 
   import Abakus.DomainFixtures
 
-  alias Abakus.{Budget, Categories, Sync}
+  alias Abakus.{Budget, Categories, Repo, Sync, UsersFixtures}
+  alias Abakus.Kasse.Balances
+  alias Abakus.Kasse.Participants.Participant
   alias Abakus.Sync.Tables
+  alias Abakus.Users.Scope
 
   setup do: fix_now(~U[2026-11-02 11:00:00Z])
 
@@ -31,13 +35,34 @@ defmodule Abakus.Sync.SharedCasesTest do
 
       test "#{shared["name"]}, #{Enum.join(order, " before ")}" do
         scope = budget_scope()
-        push(scope, "setup", @shared["setup"])
-        for device <- @order, do: push(scope, device, @shared["devices"][device])
+        scopes = participants(@shared["participants"])
+        push(Map.get(scopes, :setup, scope), "setup", @shared["setup"])
+
+        for device <- @order,
+            do: push(Map.get(scopes, device, scope), device, @shared["devices"][device])
 
         assert_rows(@shared["rows"])
         assert_budget(scope, @shared["budget"])
+        assert_balances(@shared["balances"])
       end
     end
+  end
+
+  defp participants(nil), do: %{}
+
+  defp participants(by_device) do
+    scopes =
+      for {device, %{"id" => id, "name" => name}} <- Enum.sort(by_device), into: %{} do
+        user = UsersFixtures.user_fixture()
+
+        {:ok, participant} =
+          Sync.write(fn -> Sync.insert(%Participant{id: id, name: name, user_id: user.id}) end)
+
+        {device, Scope.for_participant(participant)}
+      end
+
+    {first, _participant} = by_device |> Enum.sort() |> hd()
+    Map.put(scopes, :setup, scopes[first])
   end
 
   defp push(scope, device, messages),
@@ -53,6 +78,17 @@ defmodule Abakus.Sync.SharedCasesTest do
                "#{table}.#{column} of #{id}"
       end
     end
+  end
+
+  defp assert_balances(nil), do: :ok
+
+  defp assert_balances(expected) do
+    balances = Balances.balances(Scope.system())
+
+    for {participant_id, cents} <- expected,
+        do: assert(Map.get(balances, participant_id, 0) == cents, "balance of #{participant_id}")
+
+    assert balances |> Map.values() |> Enum.sum() == 0
   end
 
   defp assert_budget(scope, budget) do

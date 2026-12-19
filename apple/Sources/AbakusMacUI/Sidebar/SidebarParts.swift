@@ -118,17 +118,20 @@ struct SidebarGroupHeader: View {
 
 struct SidebarFooter: View {
     let model: SidebarViewModel
-    let onAddAccount: () -> Void
+    /// Only Finanzen adds accounts.
+    let onAddAccount: (() -> Void)?
     @Environment(\.openSettings) private var openSettings
     @Environment(\.sidebarColors) private var colors
 
     var body: some View {
         HStack(spacing: 8) {
-            Button(action: onAddAccount) {
-                Label(model.addAccountTitle, systemImage: "plus")
-                    .lineLimit(1)
-                    .frame(minHeight: 20)
-                    .contentShape(Rectangle())
+            if let onAddAccount {
+                Button(action: onAddAccount) {
+                    Label(model.addAccountTitle, systemImage: "plus")
+                        .lineLimit(1)
+                        .frame(minHeight: 20)
+                        .contentShape(Rectangle())
+                }
             }
             Spacer(minLength: 0)
             Button {

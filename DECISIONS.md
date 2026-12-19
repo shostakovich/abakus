@@ -108,7 +108,7 @@ Accepted, 2026-10-15. Replaces Zipfelkasse's "no login, the person is kept in a 
 
 ## 0009. Kasse money is cents, split by largest remainder rotated by expense id
 
-Accepted, 2026-10-15. From Zipfelkasse, where it was decided first.
+Accepted, 2026-10-15; partly superseded by 0034, 2026-12-18. From Zipfelkasse, where it was decided first.
 
 - **Context:** Shares must add up to the expense exactly and Kasse balances to zero, and the cent that does not
   divide evenly must not always fall on the same participant.
@@ -317,7 +317,7 @@ Accepted, 2026-10-31 (#102).
 
 ## 0026. Abakus is its own OAuth 2.1 server
 
-Accepted, 2026-10-31 (#102).
+Accepted, 2026-10-31 (#102); partly superseded by 0033, 2026-12-18.
 
 - **Context:** The apps need a sign-in that works with passkeys, and there is no identity provider.
 - **Decision:** Authorization code with PKCE for our own public clients, built on the user tokens after the MCP
@@ -393,3 +393,34 @@ Accepted, 2026-11-30
 - **Consequences:** Users set a type per fund, for everyone who holds it, as securities are shared, and Abakus keeps
   a withholding table; interest, sales gains and the Vorabpauschale do not count against the allowance, so the
   forecast is too optimistic for users who have them.
+
+## 0033. The Kasse is synced and belongs to the group
+
+Accepted, 2026-12-18 (#172). Partly replaces 0026, extends 0024 and 0025 to the Kasse.
+
+- **Context:** The apps should hold the Kasse offline for every participant, but sync numbers its messages per
+  user and only the budget owner signs in an app (0026), while the Kasse's rows have integer ids and no owner.
+- **Decision:** The Kasse's tables get UUIDs (0025) and sync as messages (0024) that belong to the group: every
+  active participant signs in apps, and their devices get the group's messages, the budget owner's the budget's
+  too. The server alone enters due recurring expenses, writes the budget link's transactions and keeps names
+  unique; entering recurring expenses on every writer, as scheduled transactions are, was rejected, as the skip rule
+  and the day's exchange rate would have to run alike on every device.
+- **Consequences:** A participant without the budget gets an app with the Kasse only, and an archived one loses it.
+  A recurring expense that falls due while a device is offline shows after its next sync, and the Kasse's rules hold
+  only where the model makes them converge, as in the budget.
+
+## 0034. An expense's money wins as one block
+
+Accepted, 2026-12-18 (#172). Partly replaces 0009.
+
+- **Context:** Shares must add up to the expense in every order of messages (0009), but fields merge one by one
+  (0024), so one device's amount could meet another's split; and the odd cent took turns by the integer expense id,
+  which UUIDs end (0033) and a device offline could not know.
+- **Decision:** A change of who paid, whether it is a reimbursement, the amount, currency, rate, split mode or
+  shares of an expense writes all of them, every share included, with one clock, so the later change wins whole;
+  shares are synced rows their writer computes once, and ties take turns by a number from the expense's UUID.
+  Deriving the shares on every writer from synced weights was rejected: merged weights can contradict the amount,
+  and every device would have to round alike.
+- **Consequences:** Of two concurrent money changes of one expense the older is lost whole, even where they touched
+  different fields. Stored shares stay, but an old expense whose money changes splits by the new rotation, so its
+  odd cent may fall on another participant than before.

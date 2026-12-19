@@ -5,9 +5,10 @@ defmodule Abakus.Kasse.RatesTest do
   import Abakus.KasseFixtures
   import Abakus.UsersFixtures
 
-  alias Abakus.ExchangeRates
+  alias Abakus.{ExchangeRates, Ids}
   alias Abakus.ExchangeRates.ExchangeRate
   alias Abakus.Kasse.{AccessError, Expenses, Rates}
+  alias Abakus.Kasse.Rates.ManualRate
   alias Abakus.Money
   alias Abakus.Users.Scope
 
@@ -31,7 +32,8 @@ defmodule Abakus.Kasse.RatesTest do
     assert_raise AccessError, fn -> Rates.rate(outsider, "USD", ~D[2026-09-30]) end
     assert_raise AccessError, fn -> Rates.put_manual_rate(outsider, attrs) end
     assert_raise AccessError, fn -> Rates.delete_manual_rate(outsider, "USD", ~D[2026-09-30]) end
-    assert ExchangeRates.list_manual_rates() == []
+    assert_raise AccessError, fn -> Rates.list_manual_rates(outsider) end
+    assert Repo.all(ManualRate) == []
   end
 
   describe "rate/4" do
@@ -101,8 +103,12 @@ defmodule Abakus.Kasse.RatesTest do
       {:ok, _rate} =
         Rates.put_manual_rate(Scope.system(), %{currency: "USD", date: ~D[2026-09-30], rate: 1.21})
 
-      assert [%ExchangeRate{currency: "USD", rate: rate}] = ExchangeRates.list_manual_rates()
+      assert [%ManualRate{currency: "USD", rate: rate} = manual] =
+               Rates.list_manual_rates(Scope.system())
+
       assert Decimal.equal?(rate, "1.21")
+      assert manual.id == Ids.kasse_manual_rate("USD", ~D[2026-09-30])
+      assert Repo.aggregate(ManualRate, :count) == 1
 
       assert Repo.get_by!(ExchangeRate, currency: "USD", source: :ecb, date: ~D[2026-09-30]).rate ==
                Decimal.new("1.11")
@@ -125,7 +131,26 @@ defmodule Abakus.Kasse.RatesTest do
       {:ok, _activity} = Rates.delete_manual_rate(Scope.system(), "USD", ~D[2026-09-30])
 
       assert {:ok, %{source: :ecb, rate: 1.11}} = rate("USD", ~D[2026-10-02])
-      assert ExchangeRates.list_manual_rates() == []
+      assert Rates.list_manual_rates(Scope.system()) == []
+      assert [%ManualRate{deleted_at: %DateTime{}}] = Repo.all(ManualRate)
+    end
+
+    test "come back as their row when saved again after deleting" do
+      {:ok, _activity} = Rates.delete_manual_rate(Scope.system(), "USD", ~D[2026-09-30])
+
+      {:ok, _rate} =
+        Rates.put_manual_rate(Scope.system(), %{currency: "USD", date: ~D[2026-09-30], rate: 1.3})
+
+      assert [%ManualRate{deleted_at: nil, rate: rate}] = Repo.all(ManualRate)
+      assert Decimal.equal?(rate, "1.3")
+      assert {:ok, %{source: :manual, rate: 1.3}} = rate("USD", ~D[2026-10-02])
+    end
+
+    test "add their currencies to the choice" do
+      {:ok, _rate} =
+        Rates.put_manual_rate(Scope.system(), %{currency: "THB", date: ~D[2026-09-30], rate: 38.5})
+
+      assert Rates.list_currencies(Scope.system()) == ["GBP", "THB", "USD"]
     end
 
     test "cannot be deleted twice, or for a currency that has none" do

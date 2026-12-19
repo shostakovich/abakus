@@ -15,28 +15,55 @@
                 Tab(value: AppTab.budget) {
                     NavigationStack {
                         BudgetScreen(model: model.budget, dialogs: model.presentedDialogs)
+                            .modifier(AreaSwitch(navigation: navigation))
                     }
                     .toolbarVisibility(.hidden, for: .tabBar)
                 }
                 Tab(value: AppTab.accounts) {
                     NavigationStack(path: Binding(get: { navigation.accountPath }, set: navigation.showAccounts)) {
                         AccountList(model: model.sidebar, accounts: model.accounts, register: model.register)
+                            .modifier(AreaSwitch(navigation: navigation))
                             .navigationDestination(for: SidebarSelection.self) { _ in
                                 if model.showsRegister { RegisterDetail(model: model) }
                             }
                     }
                     .toolbarVisibility(.hidden, for: .tabBar)
                 }
+                Tab(value: AppTab.kasseExpenses) {
+                    NavigationStack {
+                        KasseExpensesScreen(model: model.kasse)
+                            .modifier(AreaSwitch(navigation: navigation))
+                    }
+                    .toolbarVisibility(.hidden, for: .tabBar)
+                }
+                Tab(value: AppTab.kasseBalances) {
+                    NavigationStack {
+                        KasseBalancesScreen(model: model.kasseBalances)
+                            .modifier(AreaSwitch(navigation: navigation))
+                    }
+                    .toolbarVisibility(.hidden, for: .tabBar)
+                }
+                Tab(value: AppTab.kasseActivity) {
+                    NavigationStack {
+                        KasseActivityScreen(model: model.kasseActivity)
+                            .modifier(AreaSwitch(navigation: navigation))
+                    }
+                    .toolbarVisibility(.hidden, for: .tabBar)
+                }
                 Tab(value: AppTab.settings) {
                     NavigationStack(path: settingsPath) {
-                        SettingsScreen(model: model.syncSettings)
-                            .navigationDestination(for: PayeeRoute.self) { route in
-                                if let payees = model.payeeSettings {
-                                    PayeePage(
-                                        model: payees, route: route, path: settingsPath,
-                                        isPicking: $navigation.isPickingPayees)
-                                }
+                        SettingsScreen(
+                            model: model.syncSettings, kasse: model.areas.contains(.kasse) ? model.kasseSettings : nil,
+                            budget: model.areas.contains(.finanzen)
+                        )
+                        .modifier(AreaSwitch(navigation: navigation))
+                        .navigationDestination(for: PayeeRoute.self) { route in
+                            if let payees = model.payeeSettings {
+                                PayeePage(
+                                    model: payees, route: route, path: settingsPath,
+                                    isPicking: $navigation.isPickingPayees)
                             }
+                        }
                     }
                     .toolbarVisibility(.hidden, for: .tabBar)
                 }
@@ -77,11 +104,18 @@
 
         var id: AppTab { tab }
 
-        static let all = [
-            DockTab(tab: .budget, title: "Budget", symbol: "chart.pie"),
-            DockTab(tab: .accounts, title: "Konten", symbol: "building.columns"),
-            DockTab(tab: .settings, title: "Einstellungen", symbol: "gearshape"),
-        ]
+        init(_ tab: AppTab) {
+            self.tab = tab
+            (title, symbol) =
+                switch tab {
+                case .budget: ("Budget", "chart.pie")
+                case .accounts: ("Konten", "building.columns")
+                case .kasseExpenses: (KasseExpensesViewModel.title, "receipt")
+                case .kasseBalances: (KasseBalancesViewModel.title, KasseSymbol.balance)
+                case .kasseActivity: (KasseActivityViewModel.title, KasseSymbol.activity)
+                case .settings: ("Einstellungen", "gearshape")
+                }
+        }
     }
 
     private struct Dock: View {
@@ -106,9 +140,16 @@
                     } else {
                         tabs
                     }
-                    AddTransactionButton(
-                        register: model.register, isEnabled: navigation.canAddTransaction, size: Self.height,
-                        onAdd: onAdd)
+                    switch navigation.area {
+                    case .finanzen:
+                        AddButton(
+                            title: RegisterViewModel.addTitle, isEnabled: navigation.canAddTransaction,
+                            size: Self.height, onAdd: onAdd)
+                    case .kasse:
+                        AddButton(
+                            title: KasseExpenseForm.newTitle, isEnabled: model.kasse.canAddExpense, size: Self.height,
+                            onAdd: model.kasse.addExpenseClicked)
+                    }
                 }
                 .frame(maxWidth: Self.maxWidth)
             }
@@ -123,7 +164,7 @@
 
         private var tabs: some View {
             HStack(spacing: 0) {
-                ForEach(DockTab.all) { item($0) }
+                ForEach(navigation.tabs.map(DockTab.init)) { item($0) }
             }
             .padding(4)
             .frame(height: Self.height)
@@ -134,7 +175,7 @@
         }
 
         private var minimizedTab: some View {
-            let shown = DockTab.all.first { $0.tab == navigation.tab } ?? DockTab.all[0]
+            let shown = DockTab(navigation.tab)
             return Button(action: state.expand) {
                 Image(systemName: shown.symbol)
                     .symbolVariant(.fill)
@@ -191,7 +232,7 @@
                 if model.sidebar.cloudStatus.needsAttention {
                     Circle().fill(ThemeColor.negative).frame(width: 8, height: 8).offset(x: 3, y: -1)
                 }
-            case .budget:
+            case .budget, .kasseExpenses, .kasseBalances, .kasseActivity:
                 EmptyView()
             }
         }
@@ -203,7 +244,7 @@
                 return count > 0 ? "\(count) zu bestätigen" : ""
             case .settings:
                 return model.sidebar.cloudStatus.needsAttention ? "Sync braucht Aufmerksamkeit" : ""
-            case .budget:
+            case .budget, .kasseExpenses, .kasseBalances, .kasseActivity:
                 return ""
             }
         }
@@ -224,8 +265,8 @@
         }
     }
 
-    private struct AddTransactionButton: View {
-        let register: RegisterViewModel
+    private struct AddButton: View {
+        let title: String
         let isEnabled: Bool
         let size: CGFloat
         let onAdd: () -> Void
@@ -236,9 +277,9 @@
                 .foregroundStyle(ThemeColor.text)
                 .glassEffect(.regular.interactive(), in: .circle)
                 .disabled(!isEnabled)
-                .accessibilityLabel(RegisterViewModel.addTitle)
+                .accessibilityLabel(title)
                 .accessibilityShowsLargeContentViewer {
-                    Label(RegisterViewModel.addTitle, systemImage: "plus")
+                    Label(title, systemImage: "plus")
                 }
         }
 

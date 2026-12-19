@@ -2,7 +2,8 @@ defmodule Abakus.ExchangeRates.MigrationTest do
   use ExUnit.Case
 
   alias Abakus.ExchangeRates.ExchangeRate
-  alias Abakus.{Repo, TestMigrations}
+  alias Abakus.{Ids, Repo, TestMigrations}
+  alias Abakus.Kasse.Rates.ManualRate
 
   @moduletag :tmp_dir
   @before 20_261_016_220_000
@@ -29,7 +30,10 @@ defmodule Abakus.ExchangeRates.MigrationTest do
     assert {:error, _missing} = Repo.query("SELECT 1 FROM depot_exchange_rates")
   end
 
-  test "copies every manual rate of the Kasse and drops its table", %{repo: repo} do
+  test "copies every manual rate of the Kasse and drops its table, then moves them into the Kasse's own",
+       %{
+         repo: repo
+       } do
     TestMigrations.run!(repo, to: 20_261_017_100_000)
 
     Repo.query!("""
@@ -40,12 +44,16 @@ defmodule Abakus.ExchangeRates.MigrationTest do
 
     TestMigrations.run!(repo)
 
-    rates = for r <- Repo.all(ExchangeRate), do: {r.currency, r.date, r.source, r.rate}
+    assert Repo.all(ExchangeRate) == []
+    rates = for r <- Repo.all(ManualRate), do: {r.id, r.currency, r.date, r.rate, r.deleted_at}
 
-    assert Enum.sort(rates) == [
-             {"THB", ~D[2025-01-01], :manual, Decimal.new("38.5")},
-             {"USD", ~D[2026-10-01], :manual, Decimal.new("1.15")},
-             {"USD", ~D[2026-10-05], :manual, Decimal.new("1.2")}
+    assert Enum.sort_by(rates, &{elem(&1, 1), elem(&1, 2)}) == [
+             {Ids.kasse_manual_rate("THB", ~D[2025-01-01]), "THB", ~D[2025-01-01],
+              Decimal.new("38.5"), nil},
+             {Ids.kasse_manual_rate("USD", ~D[2026-10-01]), "USD", ~D[2026-10-01],
+              Decimal.new("1.15"), nil},
+             {Ids.kasse_manual_rate("USD", ~D[2026-10-05]), "USD", ~D[2026-10-05],
+              Decimal.new("1.2"), nil}
            ]
 
     assert {:error, _missing} = Repo.query("SELECT 1 FROM kasse_fx_rates")

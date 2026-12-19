@@ -11,6 +11,10 @@
         }
 
         let model: SyncSettingsModel?
+        /// The Kasse's pages, on a device that holds the Kasse.
+        var kasse: KasseSettingsModels?
+        /// The budget's, on a device that holds Finanzen.
+        var budget = true
 
         var body: some View {
             Form {
@@ -21,9 +25,45 @@
                         Label("Dieses Budget lässt sich nicht synchronisieren.", systemImage: "icloud.slash")
                     }
                 }
-                Section("Budget") {
-                    NavigationLink(value: PayeeRoute.payees) {
-                        Label("Empfänger", systemImage: "person.2")
+                if let kasse {
+                    Section("Kasse") {
+                        NavigationLink {
+                            KasseGroupScreen(model: kasse.group)
+                        } label: {
+                            Label(KasseGroupViewModel.title, systemImage: KasseGroupViewModel.symbol)
+                        }
+                        NavigationLink {
+                            KasseParticipantsScreen(model: kasse.participants)
+                        } label: {
+                            Label(KasseParticipantsViewModel.title, systemImage: KasseParticipantsViewModel.symbol)
+                        }
+                        NavigationLink {
+                            KasseCategoriesScreen(model: kasse.categories)
+                        } label: {
+                            Label(KasseCategoriesViewModel.title, systemImage: KasseCategoriesViewModel.symbol)
+                        }
+                        NavigationLink {
+                            KasseRecurringScreen(model: kasse.recurring)
+                        } label: {
+                            Label(KasseRecurringViewModel.title, systemImage: KasseRecurringViewModel.symbol)
+                        }
+                        NavigationLink {
+                            KasseRatesScreen(model: kasse.rates)
+                        } label: {
+                            Label(KasseRatesViewModel.title, systemImage: "dollarsign.arrow.circlepath")
+                        }
+                        NavigationLink {
+                            KasseExportScreen(model: kasse.export)
+                        } label: {
+                            Label(KasseExportViewModel.title, systemImage: KasseExportViewModel.symbol)
+                        }
+                    }
+                }
+                if budget {
+                    Section("Budget") {
+                        NavigationLink(value: PayeeRoute.payees) {
+                            Label("Empfänger", systemImage: "person.2")
+                        }
                     }
                 }
                 Section("Info") {
@@ -57,7 +97,7 @@
                 }
             } footer: {
                 Text(
-                    "Abakus synchronisiert dein Budget über deinen Abakus-Server mit dem Web und deinen anderen Geräten."
+                    "Abakus synchronisiert über deinen Abakus-Server mit dem Web und deinen anderen Geräten."
                 )
             }
             if model.showsSignIn {

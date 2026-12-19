@@ -115,6 +115,11 @@ extension TransactionEditor {
             showRefusal(.transferToSameAccount, refocus: nil)
             return nil
         }
+        if let refusal = sharedExpensesRefusal(to: target, keeping: Payee.sameName(typed, restore)) {
+            setText(field, restore)
+            showRefusal(refusal, refocus: nil)
+            return nil
+        }
         clone.subtransactions[index].transfer(to: target.id)
         setSubPayee(target.transferPayeeName, index: index, field: field)
         let notNeeded = target.onBudget && isOnBudget

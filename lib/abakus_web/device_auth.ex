@@ -1,6 +1,6 @@
 defmodule AbakusWeb.DeviceAuth do
   @moduledoc """
-  Plug for the sync API (`sync/PROTOCOL.md`): the request's bearer access token names the budget owner and the device
+  Plug for the sync API (`sync/PROTOCOL.md`): the request's bearer access token names the user and the device
   (`Abakus.Devices`), assigned as `current_scope` and `current_device`, and its `Abakus-Protocol` header a version
   the server still speaks; an app that sends another is asked to update.
   """
@@ -30,6 +30,12 @@ defmodule AbakusWeb.DeviceAuth do
   end
 
   defp authenticate(conn, :error), do: refuse_token(conn)
+
+  @doc "The request's bearer access token."
+  def access_token(conn) do
+    ["Bearer " <> token] = get_req_header(conn, "authorization")
+    token
+  end
 
   @doc "Answers 401 with `invalid_token`, so the app refreshes its tokens or signs in again."
   def refuse_token(conn), do: refuse(conn, ~s(Bearer realm="Abakus", error="invalid_token"))

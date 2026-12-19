@@ -6,20 +6,30 @@ defmodule Abakus.Kasse.Expenses.FormTest do
   alias Abakus.Kasse.Expenses.{Expense, ExpenseShare, Form}
   alias Abakus.Kasse.Suggestions
 
-  @anna %{id: 1, name: "Anna", archived_at: nil}
-  @ben %{id: 2, name: "Ben", archived_at: nil}
-  @cleo %{id: 3, name: "Cleo", archived_at: nil}
-  @dora %{id: 4, name: "Dora", archived_at: ~U[2026-01-01 00:00:00.000000Z]}
+  # Ids by number, sorting as the numbers do; an expense's id(n) rotates its odd cent by n.
+  @ids "01890a5d-ac96-774b-bcce-00000000000"
+  @anna %{id: @ids <> "1", name: "Anna", archived_at: nil}
+  @ben %{id: @ids <> "2", name: "Ben", archived_at: nil}
+  @cleo %{id: @ids <> "3", name: "Cleo", archived_at: nil}
+  @dora %{id: @ids <> "4", name: "Dora", archived_at: ~U[2026-01-01 00:00:00.000000Z]}
   @people [@anna, @ben, @cleo, @dora]
 
-  defp blank(opts \\ []),
-    do: Form.new(@people, Keyword.merge([today: ~D[2026-10-01], participant_id: 1], opts))
+  defp id(n), do: @ids <> Integer.to_string(n)
+  defp n(@ids <> n), do: String.to_integer(n)
 
-  defp rows(form), do: Enum.map(form.rows, &{&1.participant_id, &1.selected, &1.weight})
+  defp blank(opts \\ []),
+    do: Form.new(@people, Keyword.merge([today: ~D[2026-10-01], participant_id: id(1)], opts))
+
+  defp rows(form), do: Enum.map(form.rows, &{n(&1.participant_id), &1.selected, &1.weight})
+
+  defp preview(form, rotation) do
+    preview = Form.preview(%{form | expense_id: id(rotation)})
+    %{preview | shares: Map.new(preview.shares, fn {id, cents} -> {n(id), cents} end)}
+  end
 
   defp row_params(form, changes) do
     for {row, index} <- Enum.with_index(form.rows), into: %{} do
-      {selected, weight} = Map.get(changes, row.participant_id, {row.selected, row.weight})
+      {selected, weight} = Map.get(changes, n(row.participant_id), {row.selected, row.weight})
 
       {"#{index}",
        %{
@@ -43,16 +53,21 @@ defmodule Abakus.Kasse.Expenses.FormTest do
       form = blank()
 
       assert {form.date, form.paid_by_id, form.title, form.currency, form.split_mode} ==
-               {"2026-10-01", 1, "", "EUR", :equal}
+               {"2026-10-01", id(1), "", "EUR", :equal}
 
       assert rows(form) == [{1, true, ""}, {2, true, ""}, {3, true, ""}]
     end
 
+    test "has the id the new expense will get" do
+      assert {:ok, _id} = Ecto.UUID.cast(blank().expense_id)
+      assert blank().expense_id != blank().expense_id
+    end
+
     test "is prefilled as a reimbursement from one person to another, archived ones included" do
-      form = blank(reimbursement: true, from: 4, to: 2, amount_cents: 1250)
+      form = blank(reimbursement: true, from: id(4), to: id(2), amount_cents: 1250)
 
       assert {form.reimbursement, form.title, form.paid_by_id, form.amount} ==
-               {true, "Rückzahlung", 4, "12,50"}
+               {true, "Rückzahlung", id(4), "12,50"}
 
       assert rows(form) == [{1, false, ""}, {2, true, ""}, {3, false, ""}, {4, false, ""}]
     end
@@ -62,11 +77,11 @@ defmodule Abakus.Kasse.Expenses.FormTest do
     defp expense(attrs) do
       struct(
         %Expense{
-          id: 9,
+          id: id(9),
           title: "Hotel",
           date: ~D[2026-09-30],
-          category_id: 5,
-          paid_by_id: 4,
+          category_id: id(5),
+          paid_by_id: id(4),
           notes: "Zwei Nächte",
           amount_cents: 909,
           original_amount: 1000,
@@ -75,8 +90,8 @@ defmodule Abakus.Kasse.Expenses.FormTest do
           fx_source: :ecb,
           split_mode: :percent,
           shares: [
-            %ExpenseShare{participant_id: 1, weight: 3333, amount_cents: 303},
-            %ExpenseShare{participant_id: 2, weight: 6667, amount_cents: 606}
+            %ExpenseShare{participant_id: id(1), weight: 3333, amount_cents: 303},
+            %ExpenseShare{participant_id: id(2), weight: 6667, amount_cents: 606}
           ]
         },
         attrs
@@ -87,7 +102,7 @@ defmodule Abakus.Kasse.Expenses.FormTest do
       form = Form.from_expense(expense(%{}), @people)
 
       assert {form.expense_id, form.title, form.date, form.category_id, form.notes} ==
-               {9, "Hotel", "2026-09-30", 5, "Zwei Nächte"}
+               {id(9), "Hotel", "2026-09-30", id(5), "Zwei Nächte"}
 
       assert {form.currency, form.currency_other, form.amount, form.rate, form.rate_source} ==
                {"USD", "", "10,00", "1,1", :ecb}
@@ -114,7 +129,7 @@ defmodule Abakus.Kasse.Expenses.FormTest do
     end
 
     test "writes the weights of each mode" do
-      shares = [%ExpenseShare{participant_id: 1, weight: 2, amount_cents: 1}]
+      shares = [%ExpenseShare{participant_id: id(1), weight: 2, amount_cents: 1}]
 
       assert hd(Form.from_expense(expense(%{split_mode: :shares, shares: shares}), @people).rows).weight ==
                "2"
@@ -140,7 +155,7 @@ defmodule Abakus.Kasse.Expenses.FormTest do
             split_mode: :percent,
             shares: [
               %{hd(shares) | weight: 5000},
-              %{hd(shares) | participant_id: 2, weight: 3333}
+              %{hd(shares) | participant_id: id(2), weight: 3333}
             ]
           }),
           @people
@@ -219,9 +234,13 @@ defmodule Abakus.Kasse.Expenses.FormTest do
       params =
         blank()
         |> row_params(%{})
-        |> Map.put("9", %{"participant_id" => "77", "selected" => "true"})
+        |> Map.put("9", %{"participant_id" => id(7), "selected" => "true"})
 
-      assert Enum.map(change(blank(), %{"rows" => params}).rows, & &1.participant_id) == [1, 2, 3]
+      assert Enum.map(change(blank(), %{"rows" => params}).rows, &n(&1.participant_id)) == [
+               1,
+               2,
+               3
+             ]
     end
 
     test "a new currency drops the rate, a typed rate is manual" do
@@ -273,20 +292,20 @@ defmodule Abakus.Kasse.Expenses.FormTest do
     end
 
     test "a new title suggests a category until one is chosen" do
-      suggestions = Suggestions.build([{"Kaufland", 7}, {"Kino", 8}])
+      suggestions = Suggestions.build([{"Kaufland", id(7)}, {"Kino", id(8)}])
 
       form = change(blank(), %{"title" => "Kaufland"}, suggestions: suggestions)
-      assert {form.category_id, form.category_suggested} == {7, true}
+      assert {form.category_id, form.category_suggested} == {id(7), true}
 
       form = change(form, %{"title" => "Kino"}, suggestions: suggestions)
-      assert {form.category_id, form.category_suggested} == {8, true}
+      assert {form.category_id, form.category_suggested} == {id(8), true}
 
       form = change(form, %{"title" => "Tanken"}, suggestions: suggestions)
       assert {form.category_id, form.category_suggested} == {nil, false}
 
-      form = change(form, %{"category_id" => "3"}, suggestions: suggestions)
+      form = change(form, %{"category_id" => id(3)}, suggestions: suggestions)
       form = change(form, %{"title" => "Kaufland"}, suggestions: suggestions)
-      assert {form.category_id, form.category_suggested} == {3, false}
+      assert {form.category_id, form.category_suggested} == {id(3), false}
     end
 
     test "selects everybody, or nobody when everybody is" do
@@ -323,20 +342,52 @@ defmodule Abakus.Kasse.Expenses.FormTest do
     test "splits the euro cents by the largest remainder, ties by the rotation" do
       form = %{blank() | amount: "10"}
 
-      assert Form.preview(form, 0) == %{
+      assert preview(form, 0) == %{
                eur_cents: 1000,
                sum: nil,
                shares: %{1 => 334, 2 => 333, 3 => 333}
              }
 
-      assert Form.preview(form, 1).shares == %{1 => 333, 2 => 334, 3 => 333}
+      assert preview(form, 1).shares == %{1 => 333, 2 => 334, 3 => 333}
+    end
+
+    test "shows the saved shares of an expense while its split stays" do
+      saved =
+        Form.from_expense(
+          %Expense{
+            id: id(0),
+            title: "Kaffee",
+            date: ~D[2026-09-30],
+            paid_by_id: id(1),
+            amount_cents: 301,
+            original_amount: 301,
+            split_mode: :equal,
+            shares: [
+              %ExpenseShare{participant_id: id(1), weight: 1, amount_cents: 150},
+              %ExpenseShare{participant_id: id(2), weight: 1, amount_cents: 151}
+            ]
+          },
+          @people
+        )
+
+      assert Form.preview(saved).shares == %{id(1) => 150, id(2) => 151}
+
+      assert Form.preview(change(saved, %{"title" => "Tee"})).shares == %{
+               id(1) => 150,
+               id(2) => 151
+             }
+
+      assert Form.preview(change(saved, %{"amount" => "3,03"})).shares == %{
+               id(1) => 152,
+               id(2) => 151
+             }
     end
 
     test "converts a foreign amount at the rate" do
       form = %{blank() | currency: "", currency_other: "usd", amount: "100", rate: "1,0823"}
 
-      assert %{eur_cents: 9240} = Form.preview(form, 0)
-      assert %{eur_cents: nil, shares: %{}} = Form.preview(%{form | rate: ""}, 0)
+      assert %{eur_cents: 9240} = preview(form, 0)
+      assert %{eur_cents: nil, shares: %{}} = preview(%{form | rate: ""}, 0)
     end
 
     test "takes an empty share as one share" do
@@ -345,10 +396,13 @@ defmodule Abakus.Kasse.Expenses.FormTest do
       form = %{
         form
         | rows:
-            Enum.map(form.rows, &%{&1 | weight: if(&1.participant_id == 1, do: "2", else: "")})
+            Enum.map(
+              form.rows,
+              &%{&1 | weight: if(&1.participant_id == id(1), do: "2", else: "")}
+            )
       }
 
-      assert Form.preview(form, 0).shares == %{1 => 2000, 2 => 1000, 3 => 1000}
+      assert preview(form, 0).shares == %{1 => 2000, 2 => 1000, 3 => 1000}
     end
 
     for {weights, sum} <- [
@@ -361,7 +415,7 @@ defmodule Abakus.Kasse.Expenses.FormTest do
       test "sums percentages #{inspect(weights)}" do
         form = with_weights(%{blank() | amount: "10", split_mode: :percent}, unquote(weights))
 
-        assert Form.preview(form, 0).sum == unquote(Macro.escape(sum))
+        assert preview(form, 0).sum == unquote(Macro.escape(sum))
       end
     end
 
@@ -379,7 +433,7 @@ defmodule Abakus.Kasse.Expenses.FormTest do
             do: form,
             else: %{form | currency: unquote(currency), amount: "1000"}
 
-        assert Form.preview(with_weights(form, unquote(weights)), 0).sum ==
+        assert preview(with_weights(form, unquote(weights)), 0).sum ==
                  unquote(Macro.escape(sum))
       end
     end
@@ -392,16 +446,16 @@ defmodule Abakus.Kasse.Expenses.FormTest do
           |> Map.update!(:rows, &Enum.map(&1, fn row -> %{row | selected: row.weight != ""} end))
 
         saved? = match?({:ok, _input}, Form.input(form))
-        previewed? = Form.preview(form, 0).sum != {:error, "Bitte nur gültige Zahlen eingeben."}
+        previewed? = preview(form, 0).sum != {:error, "Bitte nur gültige Zahlen eingeben."}
 
         assert {saved?, previewed?} == {unquote(mode) == :shares, unquote(mode) == :shares}
       end
     end
 
     test "shows nothing without an amount or a selected person" do
-      assert Form.preview(blank(), 0) == %{eur_cents: nil, sum: nil, shares: %{}}
+      assert preview(blank(), 0) == %{eur_cents: nil, sum: nil, shares: %{}}
 
-      assert Form.preview(
+      assert preview(
                blank() |> Form.select_all() |> apply_changes() |> Map.put(:amount, "5"),
                0
              ) ==
@@ -429,7 +483,7 @@ defmodule Abakus.Kasse.Expenses.FormTest do
                   title: " Kino ",
                   date: ~D[2026-10-01],
                   category_id: nil,
-                  paid_by_id: 1,
+                  paid_by_id: id(1),
                   notes: "Spätvorstellung ",
                   reimbursement: false,
                   split_mode: :shares,
@@ -439,16 +493,16 @@ defmodule Abakus.Kasse.Expenses.FormTest do
                   fx_rate: nil,
                   fx_source: nil,
                   parts: [
-                    %{participant_id: 1, weight: 1},
-                    %{participant_id: 2, weight: 1},
-                    %{participant_id: 3, weight: 1}
+                    %{participant_id: id(1), weight: 1},
+                    %{participant_id: id(2), weight: 1},
+                    %{participant_id: id(3), weight: 1}
                   ]
                 }}
     end
 
     test "reads a foreign amount with its typed rate and a reimbursement equally" do
       form = %{
-        blank(reimbursement: true, from: 1, to: 2)
+        blank(reimbursement: true, from: id(1), to: id(2))
         | currency: "JPY",
           amount: "1.500",
           rate: "160,5",
@@ -470,7 +524,7 @@ defmodule Abakus.Kasse.Expenses.FormTest do
                fx_rate: 160.5,
                fx_source: :manual,
                split_mode: :equal,
-               parts: [%{participant_id: 2, weight: 0}]
+               parts: [%{participant_id: id(2), weight: 0}]
              }
     end
 
@@ -541,7 +595,7 @@ defmodule Abakus.Kasse.Expenses.FormTest do
           parts: [],
           amount_cents: 0,
           date: ~D[2026-10-01],
-          paid_by_id: 1
+          paid_by_id: id(1)
         })
         |> Map.put(:action, :insert)
 

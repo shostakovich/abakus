@@ -160,6 +160,57 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   what waits for approval; Einstellungen never shows the sync state as its symbol, only a red dot while the owner
   has to act (an error, signed out in the web). ⌘B and ⌘T switch tabs, ⌘, shows the settings, and the app opens on the tab last shown, the
   first time on the budget
+- Areas as on the web: a device signed in by a Kasse participant who owns the budget holds Finanzen and the Kasse,
+  else only the one it may use. The dock holds the shown area's tabs, then Einstellungen, which belongs to both:
+  Finanzen Budget and Konten with the "+" for "Neue Buchung", the Kasse Ausgaben (receipt), Salden (scalemass) and
+  Aktivität (waveform.path.ecg) with the "+" for "Ausgabe hinzufügen", which only a participant has enabled. With two
+  areas every tab root leads its navigation bar with the shown area's symbol (wallet.bifold, receipt) as a menu,
+  "Bereich wechseln", as the web's top bar does on phones: Finanzen and Kasse with the system's check mark before the
+  shown one. An area comes back on the tab it was left on, and the app opens in the area last shown; ⌘B and ⌘T
+  switch to Finanzen
+- Ausgaben as on the web: "Dein Saldo" on top (the reader's Kasse balance, green or red, with the web's sentence),
+  the search field always in view under the title ("Nach einer Ausgabe suchen …", title and note), and "Filter" in
+  the bar, a menu with Kategorie and Person (archived ones only while chosen) and "Filter zurücksetzen"; its symbol
+  fills while one is chosen. The expenses stand newest first under the web's period headings (Bevorstehend, Diese
+  Woche, Früher in diesem Monat, Letzter Monat, …), a row as a phone card: the category's symbol, the title with
+  ↻ for a recurring one and the amount; who paid for whom ("Bezahlt von Anna für Anna, Ben", "alle" for all of
+  four or more, a reimbursement "Ben an Anna") with a foreign expense's original amount ("1.200,00 THB"); the full
+  date and "Dein Saldo: +15,00 €", red below zero, or "Du bist nicht beteiligt". "Noch keine Ausgaben." while
+  there are none, "Keine Ausgaben gefunden." with "Filter zurücksetzen" while a search or filter finds none
+- The expense sheet, "Ausgabe hinzufügen" or "Ausgabe bearbeiten" from a tapped card: the web's fields in its order
+  as grouped rows, Titel ("z. B. Einkauf Wochenmarkt"), Datum, Kategorie ("Keine Kategorie", "Vorschlag anhand
+  früherer Ausgaben" below a category the title suggested), then Bezahlt von, Betrag with "€" and "Das ist eine
+  Rückzahlung", then Notiz, then "Für wen?" with "Alle auswählen"/"Keine auswählen" in its header, a row per person
+  with a check circle, their weight with its unit ("Anteile", "%", "€") in every mode but an equal split, and their
+  share as one types; below it the sum of percentages or amounts ("Summe 100 %.", "Noch 5,00 € offen.", red while
+  it is off) and "Wähle, für wen bezahlt wurde.", then Aufteilung (Gleichmäßig, Nach Anteilen, Nach Prozent, Nach
+  Beträgen) with the web's hint. A reimbursement reads "Zurückgezahlt von" and "An wen?" with one person ticked,
+  and has no Aufteilung; for the budget owner, while the budget link is on, one they pay or receive adds "Konto im
+  Budget" under "Das ist eine Rückzahlung", a picker of the open budget accounts but the shared-expenses account
+  with "Noch offen" first and the web's hint "Das Konto, von dem das Geld ging oder auf das es kam." in the
+  section's footer. A new expense is today's, paid by the reader for every active person; the checkmark reads
+  "Anlegen", for a saved one "Speichern", which shows "Im Budget" for the budget owner once the sync brought its
+  transaction (Betrag, then Kategorie, or Konto for a reimbursement, "Noch offen" without one, then "Im Register
+  ansehen", which closes the sheet and shows the transaction in the shared-expenses account), then its Verlauf (the web's activity entries, newest first, each
+  change as old → new with the old one struck through) and ends with "Löschen" as a block of its own, asking the
+  web's "Diese Ausgabe wirklich löschen?". Verlauf starts with "Als wiederkehrend einrichten" (repeat), which asks
+  how often with Wöchentlich, Monatlich and Jährlich, each with its next date and what the server enters or skips
+  "mit der nächsten Synchronisierung", then saves the form and makes the expense as shown the first occurrence; an
+  expense of a recurring one reads "Diese Ausgabe wird automatisch wiederholt." there instead. "Währung" picks the
+  web's currencies or "Andere …" with a typed code; a foreign one adds "Wechselkurs" (prompt "automatisch"), looked
+  up from the rates the device holds with "EZB-Kurs laden", and "Umgerechnet in Euro"; without a rate it asks "Kein
+  Kurs verfügbar. Kurs bitte von Hand eintragen." Errors stand in red under their field
+- Salden as on the web: "Saldo pro Person", a row per person (archived ones, "(archiviert)", only while their balance
+  is not zero; the reader in semibold) with the name and the balance, green above zero and red below, over a bar to
+  either side of a line at zero, its length the web's share of the largest balance; under it the legend "mehr
+  bezahlt" and "weniger bezahlt" and the web's sentence. Then "Vorgeschlagene Rückzahlungen", a card per
+  reimbursement of the settlement, "Ben schuldet Anna" with the amount and "Als erstattet markieren", which opens the
+  expense sheet as a reimbursement filled with who pays, the recipient and the amount, and the web's hint below;
+  "Alles ausgeglichen – niemand muss etwas zurückzahlen." while there is none
+- Aktivität as on the web: the activity entries newest first under its period headings by the local day (Heute,
+  Gestern, Früher in dieser Woche, Letzte Woche, Früher in diesem Monat, …), each as in the expense's Verlauf; an
+  entry about an expense that still lives opens its sheet, one about a deleted expense or the settings opens
+  nothing. "Noch keine Aktivität." while there is none; the apps hold every entry, so nothing pages
 - Tab roots have inline titles, as the budget's month menu needs one
 - Labels end without the Mac's dialog ellipsis ("Konto bearbeiten", "Einstellungen", "Neue Kategorie"), in menus,
   buttons and the iPad's keyboard menu bar; an ellipsis that means "in progress" stays
@@ -176,6 +227,23 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
 - Einstellungen: the labelled field "Server" with the short explanation as its footer, a full-width "Anmelden" in
   the accent whose fill fades to 40 % under a white label in both themes (never grey) while the field is empty, then the sync status with
   "Abmelden", then "Empfänger" as a row that pushes the payees, and "Info" last with the app's version
+- The Kasse's Einstellungen, a section "Kasse" between the sync status and "Budget" on a device that holds the
+  Kasse, rows that push the web's pages in its order: Gruppe (house), the field "Name der Gruppe" and "Speichern";
+  Teilnehmer (person.2), each person with "das bist du" for the reader and "3 Ausgaben · Saldo −12,00 €" (red below
+  zero), "Umbenennen" and "Archivieren" as swipes and the context menu, then "Archiviert" with "Zurückholen", and
+  the footer that adding a person stays on the web; Kategorien (tag), each with its symbol and number of expenses,
+  "Nach oben" and "Nach unten" as swipes from the leading edge, "Umbenennen" and "Archivieren" from the trailing one,
+  all in the context menu, then "Kategorie hinzufügen" and "Archiviert"; Wiederkehrende Ausgaben (repeat), each with
+  its category's symbol, the title and the template's amount, "Monatlich seit 01.10.2026 · Zahlt Ben" and "Nächster
+  Termin 01.12.2026" or "pausiert", "Pausieren" or "Fortsetzen" as a swipe from the leading edge, "Vorlage
+  aktualisieren" and "Löschen" (asking the web's question) from the trailing one, all in the context menu, under the
+  web's explanation that the due ones show after the next sync; Wechselkurse, the web's explanation, "Manuelle
+  Kurse" with "Kurs speichern" and a delete that keeps the rates of expenses using it, then the EZB-Referenzkurse the
+  device holds and those "Zuletzt verwendet"; Export (square.and.arrow.up), the switches "Ab einem Datum" and "Bis
+  zu einem Datum" with their dates "Von" and "Bis" ("„Bis“ liegt vor „Von“." in red), then "Alle Ausgaben" with "CSV
+  (Excel, Numbers)" and "JSON", each handing the file made on the device to the share sheet, which also saves it to
+  Files. A new name is typed into an alert; the web's sentence ("„Ben“ archiviert.", "„Ben“ gibt es schon.") stands
+  under the list, red when refused. Only a participant changes them
 - Empfänger: the listed payees by initial under compact headers (the initial small and secondary, tight above its
   first name) with a section index ("#" last for names without a
   letter), a search field always in view under the title, a filter for Aufgeführte, Ausgeblendete or Alle (hidden
@@ -245,8 +313,30 @@ YNAB from the web and YNAB's help center. No screenshots of real budgets in this
   rows. Jetzt buchen, Überspringen and Löschen are swipes and the row's context menu; "+" is the only way to add
   one. Its sheet has the web's fields as grouped rows, "Alle 2 Wochen" opening a two-column wheel like the
   Calendar's (the number, Wochen or Monate), and "Löschen …" as a block of its own at the bottom
-- Without a sign-in only the sign-in screen shows: Abakus, a line that the budget lives on the user's Abakus server,
-  the server field and "Anmelden"; signing out returns to it
+- Without a sign-in only the sign-in screen shows: Abakus, a line that the budget and the Kasse live on the user's
+  Abakus server, the server field and "Anmelden"; signing out returns to it. A signed-in device that holds neither
+  area, its participant archived and the budget someone else's, shows "Keine Kasse mehr" with why and "Abmelden"
+
+## Areas on the Mac
+
+- With two areas a segmented switch, Finanzen | Kasse, tops the sidebar above its entries, as on the web; with one
+  there is none. The Kasse's sidebar holds Ausgaben (receipt), Salden (scalemass) and Aktivität (waveform.path.ecg),
+  without "Konto hinzufügen" in the footer. Each area comes back on the entry it was left on, and the window opens
+  on the area and, in the Kasse, the entry last shown
+- Ausgaben as on the web and the iPhone: "Dein Saldo" above a row with the search field, the pickers Kategorie and
+  Person, and "Filter zurücksetzen" while one is set; then the expenses under the period headings, a row with the
+  category's symbol, the title (↻ for a recurring one), who paid for whom and "Dein Saldo" below it, and the
+  amount, a foreign expense's original amount and the date at the trailing edge. "+" in the toolbar adds an
+  expense and a double click opens one, in a form sheet with the iPhone's fields as label-left rows, "Für wen?" as
+  checkboxes with each weight and share, then Im Budget and Verlauf; the form scrolls between the title and the buttons, and
+  "Löschen" stands in red on the left of the footer
+- Salden as on the iPhone, the names, bars and balances in aligned columns at most 640 pt wide, each suggested
+  reimbursement a line with its amount and "Als erstattet markieren"
+- Aktivität as on the iPhone under "Wer hat wann was angelegt, geändert oder gelöscht."; a double click opens an
+  entry's expense while it lives
+- The settings window (⌘,) holds, beside Sync, the Kasse's Gruppe, Teilnehmer, Kategorien, Wiederkehrende Ausgaben,
+  Wechselkurse and Export as tabs, each a grouped form as on the iPhone with the row's actions as borderless symbol
+  buttons at its trailing edge; Export's "CSV (Excel, Numbers) …" and "JSON …" open the save panel
 
 ## Register
 
@@ -334,7 +424,9 @@ Mac) or a block of its own at the bottom (iOS), and asks once.
   transaction, no file import and no reconciling. A portfolio's cash, which no register shows, is closed and opened
   again in the Depot's settings
 - The Kasse account takes no manual entry anywhere: no "+ Buchung" in its register, never the account of a new
-  transaction or scheduled transaction, no reconciling; transfers into it from other accounts stay
+  transaction or scheduled transaction, no reconciling. On the web transfers into it from other accounts stay and
+  become reimbursements; the apps offer no transfer with it ("Umbuchung mit Konto:" leaves it out, and one typed is
+  refused with "Eine Umbuchung mit „Gemeinsam“ ist eine Rückzahlung."), as a reimbursement is entered in the Kasse
 - Scheduled transactions sit above the register's transactions as "Geplant · 3", collapsed, for the account or for
   Alle Konten, only while something is planned; Ansicht › "Geplante Buchungen" shows the empty list ("Keine geplanten
   Buchungen" · "Wiederkehrende und künftige Buchungen erscheinen hier.") with "+ Geplante Buchung". A row reads like a

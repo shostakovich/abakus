@@ -69,24 +69,26 @@ struct AbakusApp: App {
         .windowResizability(.contentMinSize)
         .commands {
             CommandGroup(replacing: .saveItem) {}
-            if !model.showsSignIn {
-                CommandGroup(before: .toolbar) {
-                    Button("Zum Budget") { model.goToBudget() }
-                        .keyboardShortcut("b")
-                    Button("Zu den Konten") { model.goToAccounts() }
-                        .keyboardShortcut("t")
-                    Button("Empfänger verwalten …") { model.register.payeeSettingsShortcut() }
-                        .keyboardShortcut("y")
-                    Divider()
+            if !model.showsSignIn && !model.holdsNoArea {
+                if model.areas.contains(.finanzen) {
+                    CommandGroup(before: .toolbar) {
+                        Button("Zum Budget") { model.goToBudget() }
+                            .keyboardShortcut("b")
+                        Button("Zu den Konten") { model.goToAccounts() }
+                            .keyboardShortcut("t")
+                        Button("Empfänger verwalten …") { model.register.payeeSettingsShortcut() }
+                            .keyboardShortcut("y")
+                        Divider()
+                    }
                 }
                 CommandGroup(replacing: .sidebar) {
                     Button(model.sidebar.toggleCommandTitle) { model.sidebar.toggleSidebar() }
                 }
-                RegisterCommands(model: model)
+                if model.areas.contains(.finanzen) { RegisterCommands(model: model) }
             }
         }
         Settings {
-            SettingsView(model: model.syncSettings)
+            SettingsView(model: model.syncSettings, kasse: model.areas.contains(.kasse) ? model.kasseSettings : nil)
         }
     }
 }

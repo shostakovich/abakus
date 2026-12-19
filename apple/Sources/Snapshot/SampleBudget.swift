@@ -11,6 +11,60 @@ enum SampleBudget {
         ("🎯 Sparziele", ["🏖️ Urlaub", "📈 ETF-Sparplan"]),
     ]
 
+    static let participantId = "0190abcd-0000-7000-8000-000000000001"
+
+    /// Anna's Kasse with Ben and Cleo: shared, foreign, recurring and others' expenses and a reimbursement.
+    static func kasse(today: DateWithoutTime) -> Kasse {
+        let (anna, ben, cleo) = (
+            participantId, "0190abcd-0000-7000-8000-000000000002", "0190abcd-0000-7000-8000-000000000003"
+        )
+        func expense(
+            _ title: String, daysAgo: Int, _ amount: Decimal, category: String? = nil, paidBy: String,
+            _ shares: [(String, Decimal)], reimbursement: Bool = false, original: (Int, String)? = nil,
+            recurring: Bool = false
+        ) -> KasseExpense {
+            KasseExpense(
+                id: "e-\(title)", title: title, date: today.addingDays(-daysAgo), amount: amount, categoryId: category,
+                paidById: paidBy, isReimbursement: reimbursement, originalAmount: original?.0,
+                originalCurrency: original?.1 ?? "EUR", isRecurring: recurring,
+                shares: shares.map { KasseShare(participantId: $0.0, amount: $0.1) })
+        }
+        return Kasse(
+            participants: [
+                KasseParticipant(id: anna, name: "Anna"), KasseParticipant(id: ben, name: "Ben"),
+                KasseParticipant(id: cleo, name: "Cleo"),
+            ],
+            categories: [
+                KasseCategory(id: "food", name: "Lebensmittel", position: 0),
+                KasseCategory(id: "travel", name: "Reise", position: 1),
+                KasseCategory(id: "fun", name: "Freizeit", position: 2),
+                KasseCategory(id: "flat", name: "Miete", position: 3),
+            ],
+            expenses: [
+                expense("Wochenmarkt", daysAgo: 0, 30.01, category: "food", paidBy: anna, [(anna, 15.01), (ben, 15)]),
+                expense("Rückzahlung", daysAgo: 1, 50, paidBy: ben, [(anna, 50)], reimbursement: true),
+                expense(
+                    "Hotel Bangkok", daysAgo: 12, 412, category: "travel", paidBy: ben,
+                    [(anna, 137.34), (ben, 137.33), (cleo, 137.33)], original: (1_520_000, "THB")),
+                expense("Kino", daysAgo: 16, 24, category: "fun", paidBy: cleo, [(ben, 12), (cleo, 12)]),
+                expense(
+                    "Miete Garage", daysAgo: 20, 90, category: "flat", paidBy: anna, [(anna, 45), (ben, 45)],
+                    recurring: true),
+                expense("Tankstelle", daysAgo: 45, 71.35, paidBy: anna, [(anna, 35.68), (ben, 35.67)]),
+            ],
+            activities: [
+                KasseActivity(
+                    id: "a-1", actorId: anna, action: "expense_created", expenseId: "e-Wochenmarkt",
+                    details: #"{"title":"Wochenmarkt","amount_cents":3001}"#,
+                    insertedAt: Date().addingTimeInterval(-7200)),
+                KasseActivity(
+                    id: "a-2", actorId: ben, action: "expense_updated", expenseId: "e-Wochenmarkt",
+                    details:
+                        #"{"title":"Wochenmarkt","amount_cents":3001,"changes":[{"field":"Kategorie","old":"–","new":"Lebensmittel"},{"field":"Notiz","old":"","new":"Bio-Gemüse"}]}"#,
+                    insertedAt: Date().addingTimeInterval(-3600)),
+            ])
+    }
+
     static func make(today: DateWithoutTime) -> Budget {
         var builder = Builder(today: today)
         builder.build()

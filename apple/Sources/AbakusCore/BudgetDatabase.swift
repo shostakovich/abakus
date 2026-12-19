@@ -103,7 +103,34 @@ public final class BudgetDatabase {
 
     public var backupURL: URL? { url?.appendingPathExtension("bak") }
 
-    private static let schemaVersion = 4
+    private static let schemaVersion = 6
+
+    private static let ecbRatesTable = """
+        CREATE TABLE ecb_rates (
+          currency TEXT NOT NULL, date TEXT NOT NULL, rate TEXT NOT NULL, PRIMARY KEY (currency, date)) WITHOUT ROWID;
+        """
+
+    /// Their messages went past the cursor unread, so a signed-in device loads a fresh snapshot.
+    private static func holdTheKasse(in sqlite: SQLite) throws {
+        try sqlite.transaction {
+            try sqlite.execute(
+                createTables(SyncTable.kasse) + """
+                    ALTER TABLE transactions ADD COLUMN kasse_expense_id;
+                    ALTER TABLE sync_state ADD COLUMN participant_id TEXT;
+                    ALTER TABLE sync_state ADD COLUMN owns_budget INTEGER;
+                    ALTER TABLE sync_state ADD COLUMN snapshot_due INTEGER NOT NULL DEFAULT 0;
+                    UPDATE sync_state SET snapshot_due = 1 WHERE device_id != '\(unsignedDevice)';
+                    PRAGMA user_version = 5;
+                    """)
+        }
+    }
+
+    private static func createTables(_ tables: [SyncTable]) -> String {
+        tables.map { table in
+            let columns = table.columns.map { quoted($0.name) }.joined(separator: ", ")
+            return "CREATE TABLE \(quoted(table.name)) (id TEXT PRIMARY KEY, \(columns));\n"
+        }.joined()
+    }
 
     private static func repeatScheduledTransactions(in sqlite: SQLite) throws {
         let repeats: [(frequency: String, unit: String?, every: Int?)] = [
@@ -178,14 +205,14 @@ public final class BudgetDatabase {
             }
         }
         if (1...3).contains(version) { try repeatScheduledTransactions(in: sqlite) }
-        guard version == 0 else { return }
-        let tables = SyncTable.all.map { table in
-            let columns = table.columns.map { quoted($0.name) }.joined(separator: ", ")
-            return "CREATE TABLE \(quoted(table.name)) (id TEXT PRIMARY KEY, \(columns));"
+        if (1...4).contains(version) { try holdTheKasse(in: sqlite) }
+        if (1...5).contains(version) {
+            try sqlite.transaction { try sqlite.execute(ecbRatesTable + "PRAGMA user_version = 6;") }
         }
+        guard version == 0 else { return }
         try sqlite.transaction {
             try sqlite.execute(
-                tables.joined(separator: "\n") + """
+                createTables(SyncTable.all) + """
                     CREATE TABLE sync_messages (
                       id INTEGER PRIMARY KEY AUTOINCREMENT, "table" TEXT NOT NULL, row_id TEXT NOT NULL,
                       "column" TEXT NOT NULL, value TEXT NOT NULL, clock TEXT NOT NULL,
@@ -198,9 +225,11 @@ public final class BudgetDatabase {
                     CREATE INDEX sync_field_clocks_clock ON sync_field_clocks (clock);
                     CREATE TABLE sync_state (
                       id INTEGER PRIMARY KEY CHECK (id = 1), device_id TEXT NOT NULL, cursor INTEGER NOT NULL,
-                      server_url TEXT);
+                      server_url TEXT, participant_id TEXT, owns_budget INTEGER,
+                      snapshot_due INTEGER NOT NULL DEFAULT 0);
                     INSERT INTO sync_state (id, device_id, cursor) VALUES (1, '\(unsignedDevice)', 0);
                     CREATE TABLE local_settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+                    \(ecbRatesTable)
                     PRAGMA user_version = \(schemaVersion);
                     """)
         }
@@ -216,9 +245,9 @@ public final class BudgetDatabase {
         }
     }
 
-    public func rows() throws -> SyncRows {
+    public func rows(of tables: [SyncTable] = SyncTable.all) throws -> SyncRows {
         var rows: SyncRows = [:]
-        for table in SyncTable.all {
+        for table in tables {
             rows[table.name] = Dictionary(
                 uniqueKeysWithValues: try sqlite.query("SELECT * FROM \(Self.quoted(table.name))").compactMap {
                     Self.row($0, in: table)
@@ -263,7 +292,34 @@ public final class BudgetDatabase {
     }
 
     public func budget() throws -> Budget {
-        Budget(syncedRows: try rows(), local: try localSettings())
+        Budget(syncedRows: try rows(of: SyncTable.budget), local: try localSettings())
+    }
+
+    public func kasse() throws -> Kasse {
+        Kasse(syncedRows: try rows(of: SyncTable.kasse))
+    }
+
+    public func ecbRates() throws -> KasseECBRates {
+        var rates: [String: [String: String]] = [:]
+        for row in try sqlite.query("SELECT currency, date, rate FROM ecb_rates") {
+            guard let currency = row["currency"]?.text, let date = row["date"]?.text, let rate = row["rate"]?.text
+            else { continue }
+            rates[currency, default: [:]][date] = rate
+        }
+        return KasseECBRates(rates)
+    }
+
+    /// The ECB rates as they travel; a day held already takes the newer rate.
+    public func storeECBRates(_ rates: [String: [String: String]]) throws {
+        try sqlite.transaction {
+            for (currency, days) in rates {
+                for (date, rate) in days where DateWithoutTime(string: date) != nil && Double(rate) != nil {
+                    try sqlite.run(
+                        "INSERT OR REPLACE INTO ecb_rates (currency, date, rate) VALUES (?, ?, ?)",
+                        [.text(currency), .text(date), .text(rate)])
+                }
+            }
+        }
     }
 
     /// All messages of one save share one clock.
@@ -285,6 +341,33 @@ public final class BudgetDatabase {
             try write(budget.localSettings)
         }
         return !changes.isEmpty
+    }
+
+    /// All messages of one save share one clock, an expense's money block included.
+    @discardableResult
+    public func save(_ kasse: Kasse, over previous: Kasse?, now: Date) throws -> Bool {
+        let old = previous?.syncedRows ?? [:]
+        let new = kasse.syncedRows
+        var stored: [RowKey: SyncRow] = [:]
+        for key in BudgetDiff.addedRows(from: old, to: new) { stored[key] = try row(key) }
+        let changes = try KasseDiff.completingMoneyBlocks(
+            BudgetDiff.changes(from: old, to: new, stored: stored, successors: [:], deletedAt: .moment(now)),
+            old: old, new: new, storedShares: shares(ofExpense:))
+        guard !changes.isEmpty else { return false }
+        try sqlite.transaction {
+            let clock = try nextClock(now: now).description
+            try store(
+                changes.map {
+                    SyncMessage(table: $0.table, rowId: $0.rowId, column: $0.column, value: $0.value, clock: clock)
+                }, outbox: true)
+        }
+        return true
+    }
+
+    private func shares(ofExpense expenseId: String) throws -> [String: SyncRow] {
+        guard let table = SyncTable.named("kasse_expense_shares") else { return [:] }
+        let found = try sqlite.query("SELECT * FROM kasse_expense_shares WHERE expense_id = ?", [.text(expenseId)])
+        return Dictionary(uniqueKeysWithValues: found.compactMap { Self.row($0, in: table) })
     }
 
     public func receive(_ messages: [SyncMessage]) throws {
@@ -309,10 +392,10 @@ public final class BudgetDatabase {
         }
     }
 
-    /// The server's rows replace the budget, and `pending` goes out again as this device's.
+    /// The server's rows replace the budget and the Kasse, and `pending` goes out again as this device's.
     public func adopt(
-        _ snapshot: SyncSnapshot, deviceId: String, serverURL: URL, settings: LocalBudgetSettings,
-        pending: [SyncMessage] = []
+        _ snapshot: SyncSnapshot, deviceId: String, serverURL: URL, identity: SyncIdentity?,
+        settings: LocalBudgetSettings, pending: [SyncMessage] = []
     ) throws {
         try sqlite.transaction {
             try clear()
@@ -320,8 +403,9 @@ public final class BudgetDatabase {
                 for row in snapshot.tables[table.name] ?? [] { try insert(row, into: table) }
             }
             try sqlite.run(
-                "UPDATE sync_state SET device_id = ?, cursor = ?, server_url = ?",
+                "UPDATE sync_state SET device_id = ?, cursor = ?, server_url = ?, snapshot_due = 0",
                 [.text(deviceId), .integer(Int64(snapshot.cursor)), .text(serverURL.absoluteString)])
+            try write(identity)
             try write(settings)
             try store(pending.compactMap { $0.restamped(for: deviceId) }, outbox: true)
         }
@@ -332,6 +416,7 @@ public final class BudgetDatabase {
         try sqlite.transaction {
             try clear()
             try sqlite.run("UPDATE sync_state SET device_id = ?, cursor = 0", [.text(Self.unsignedDevice)])
+            try write(nil)
         }
         try sqlite.execute("VACUUM")
         for backup in [backupURL, beforeSignInURL].compactMap(\.self) where Self.holdsServerBudget(backup) {
@@ -352,6 +437,7 @@ public final class BudgetDatabase {
         try sqlite.run("DELETE FROM sync_messages")
         try sqlite.run("DELETE FROM sync_field_clocks")
         try sqlite.run("DELETE FROM local_settings")
+        try sqlite.run("DELETE FROM ecb_rates")
     }
 
     private func insert(_ row: SyncSnapshot.Row, into table: SyncTable) throws {
@@ -482,6 +568,36 @@ public final class BudgetDatabase {
 
     public var serverURL: URL? {
         get throws { try state("server_url")?.text.flatMap(URL.init(string:)) }
+    }
+
+    /// Who the signed-in device is; nil until a token answer named it.
+    public var identity: SyncIdentity? {
+        get throws {
+            guard let owns = try state("owns_budget")?.integer else { return nil }
+            return SyncIdentity(participantId: try state("participant_id")?.text, ownsBudget: owns != 0)
+        }
+    }
+
+    public func setIdentity(_ identity: SyncIdentity) throws {
+        try write(identity)
+    }
+
+    private func write(_ identity: SyncIdentity?) throws {
+        try sqlite.run(
+            "UPDATE sync_state SET participant_id = ?, owns_budget = ?",
+            [
+                identity?.participantId.map(SQLite.Value.text) ?? .null,
+                identity.map { .integer($0.ownsBudget ? 1 : 0) } ?? .null,
+            ])
+    }
+
+    /// An update made the device hold tables whose messages it skipped, or who it is changed what it may hold.
+    public var isSnapshotDue: Bool {
+        get throws { try state("snapshot_due")?.integer == 1 }
+    }
+
+    public func markSnapshotDue() throws {
+        try sqlite.run("UPDATE sync_state SET snapshot_due = 1")
     }
 
     private func state(_ column: String) throws -> SQLite.Value? {

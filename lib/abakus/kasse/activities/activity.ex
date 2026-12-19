@@ -5,7 +5,7 @@ defmodule Abakus.Kasse.Activities.Activity do
   all German as shown.
   """
 
-  use Abakus.Schema
+  use Abakus.Schema, uuid: true
 
   alias Abakus.Kasse.Activities.Details
   alias Abakus.Kasse.Expenses.Expense

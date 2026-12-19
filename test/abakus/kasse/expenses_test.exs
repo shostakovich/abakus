@@ -4,7 +4,16 @@ defmodule Abakus.Kasse.ExpensesTest do
   import Abakus.KasseFixtures
   import Abakus.UsersFixtures
 
-  alias Abakus.Kasse.{AccessError, Activities, Balances, Categories, Expenses, Participants}
+  alias Abakus.Kasse.{
+    AccessError,
+    Activities,
+    Balances,
+    Categories,
+    Expenses,
+    Participants,
+    Split
+  }
+
   alias Abakus.Kasse.Expenses.Expense
   alias Abakus.Kasse.Recurring.RecurringExpense
   alias Abakus.Users.Scope
@@ -101,7 +110,7 @@ defmodule Abakus.Kasse.ExpensesTest do
       people = [h.anna, h.ben, h.cleo]
       expense = h |> equal("Einkauf", 1000, "2026-09-30", h.anna, people) |> create!(h.anna)
 
-      lucky = Enum.at(people, rem(expense.id, 3))
+      lucky = Enum.at(people, rem(Split.rotation(expense.id), 3))
 
       assert Enum.map(people, &share(expense, &1)) ==
                Enum.map(people, &if(&1 == lucky, do: 334, else: 333))
@@ -141,14 +150,15 @@ defmodule Abakus.Kasse.ExpensesTest do
                Activities.list_activities(Scope.system(), expense_id: expense.id)
     end
 
-    test "predicts the ID of the next expense, also after a deletion", %{h: h} do
-      next = Expenses.next_id()
-      expense = h |> equal("Kaffee", 300, "2026-09-01", h.anna, [h.anna]) |> create!()
-      assert expense.id == next
+    test "takes the id it is given, once", %{h: h} do
+      id = Abakus.Ids.generate()
+      attrs = equal(h, "Kaffee", 300, "2026-09-01", h.anna, [h.anna])
 
-      {:ok, _deleted} = Expenses.delete_expense(scope_of(h.anna), expense)
-      assert Expenses.next_id() == expense.id + 1
-      assert create!(equal(h, "Tee", 300, "2026-09-01", h.anna, [h.anna])).id == expense.id + 1
+      assert {:ok, %Expense{id: ^id}} = Expenses.create_expense(scope_of(h.anna), attrs, id: id)
+
+      assert_raise Ecto.ConstraintError, fn ->
+        Expenses.create_expense(scope_of(h.anna), attrs, id: id)
+      end
     end
 
     test "rolls back the expense when its activity entry fails", %{h: h} do
@@ -189,11 +199,13 @@ defmodule Abakus.Kasse.ExpensesTest do
            "Mindestens eine Person muss an der Ausgabe beteiligt sein.",
            quote(do: %{&1 | parts: []})},
           {"with an unknown payer", :paid_by_id, "Unbekannte Person in der Ausgabe.",
-           quote(do: %{&1 | paid_by_id: 999})},
+           quote(do: %{&1 | paid_by_id: Ecto.UUID.generate()})},
           {"with an unknown person in the split", :parts, "Unbekannte Person in der Ausgabe.",
-           quote(do: %{&1 | parts: &1.parts ++ [%{participant_id: 999, weight: 0}]})},
+           quote(
+             do: %{&1 | parts: &1.parts ++ [%{participant_id: Ecto.UUID.generate(), weight: 0}]}
+           )},
           {"with an unknown category", :category_id, "Unbekannte Kategorie.",
-           quote(do: %{&1 | category_id: 999})},
+           quote(do: %{&1 | category_id: Ecto.UUID.generate()})},
           {"with percentages that do not add up", :parts,
            "Die Prozente müssen zusammen 100 % ergeben (aktuell 50,00 %).",
            quote(
@@ -361,9 +373,15 @@ defmodule Abakus.Kasse.ExpensesTest do
       people = [h.anna, h.ben]
 
       lucky =
-        for _ <- 1..4 do
-          expense = h |> equal("Kaffee", 301, "2026-09-01", h.anna, people) |> create!()
-          lucky = Enum.at(people, rem(expense.id, 2))
+        for n <- 0..3 do
+          {:ok, expense} =
+            Expenses.create_expense(
+              scope_of(h.anna),
+              equal(h, "Kaffee", 301, "2026-09-01", h.anna, people),
+              id: "01890a5d-ac96-774b-bcce-00000000000#{n}"
+            )
+
+          lucky = Enum.at(people, rem(n, 2))
           assert share(expense, lucky) == 151
 
           {:ok, updated} =
@@ -377,6 +395,33 @@ defmodule Abakus.Kasse.ExpensesTest do
         end
 
       assert Enum.frequencies(lucky) == %{h.anna => 2, h.ben => 2}
+    end
+
+    test "keeps the stored shares of an old expense until its split changes", %{h: h} do
+      {:ok, expense} =
+        Expenses.create_expense(
+          scope_of(h.anna),
+          equal(h, "Kaffee", 301, "2026-09-01", h.anna, [h.anna, h.ben]),
+          id: "01890a5d-ac96-774b-bcce-000000000000"
+        )
+
+      Repo.query!("UPDATE kasse_expense_shares SET amount_cents = 301 - amount_cents")
+      old = Expenses.get_expense(Scope.system(), expense.id)
+      assert {share(old, h.anna), share(old, h.ben)} == {150, 151}
+
+      {:ok, renamed} =
+        Expenses.update_expense(scope_of(h.anna), old, %{Expenses.input(old) | title: "Tee"})
+
+      assert {share(renamed, h.anna), share(renamed, h.ben)} == {150, 151}
+      assert changes(renamed) == %{"Titel" => {"Kaffee", "Tee"}}
+
+      {:ok, changed} =
+        Expenses.update_expense(scope_of(h.anna), renamed, %{
+          Expenses.input(renamed)
+          | amount_cents: 303
+        })
+
+      assert {share(changed, h.anna), share(changed, h.ben)} == {152, 151}
     end
 
     test "cannot move an occurrence onto the date of another one", %{h: h} do
@@ -451,7 +496,11 @@ defmodule Abakus.Kasse.ExpensesTest do
       assert Expenses.update_expense(scope_of(h.ben), expense, Expenses.input(expense)) ==
                {:error, :deleted}
 
-      assert Expenses.update_expense(scope_of(h.ben), %Expense{id: 999}, Expenses.input(expense)) ==
+      assert Expenses.update_expense(
+               scope_of(h.ben),
+               %Expense{id: Ecto.UUID.generate()},
+               Expenses.input(expense)
+             ) ==
                {:error, :not_found}
     end
   end

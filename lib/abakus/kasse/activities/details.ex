@@ -34,19 +34,43 @@ defmodule Abakus.Kasse.Activities.Details do
 
   @impl true
   def load(%{} = stored) do
-    {:ok,
-     %__MODULE__{
-       title: stored["title"],
-       amount_cents: stored["amount_cents"],
-       text: stored["text"],
-       changes:
-         for change <- stored["changes"] || [] do
-           %Change{field: change["field"], old: change["old"], new: change["new"]}
-         end
-     }}
+    with {:ok, title} <- text(stored["title"]),
+         {:ok, amount_cents} <- cents(stored["amount_cents"]),
+         {:ok, text} <- text(stored["text"]),
+         {:ok, changes} <- changes(stored["changes"]) do
+      {:ok, %__MODULE__{title: title, amount_cents: amount_cents, text: text, changes: changes}}
+    end
   end
 
   def load(_other), do: :error
+
+  defp text(value) when is_binary(value) or is_nil(value), do: {:ok, value}
+  defp text(_value), do: :error
+
+  defp cents(value) when is_integer(value) or is_nil(value), do: {:ok, value}
+  defp cents(_value), do: :error
+
+  defp changes(nil), do: {:ok, []}
+
+  defp changes(changes) when is_list(changes) do
+    Enum.reduce_while(Enum.reverse(changes), {:ok, []}, fn change, {:ok, loaded} ->
+      case change(change) do
+        {:ok, change} -> {:cont, {:ok, [change | loaded]}}
+        :error -> {:halt, :error}
+      end
+    end)
+  end
+
+  defp changes(_value), do: :error
+
+  defp change(%{} = change) do
+    with {:ok, field} <- text(change["field"]),
+         {:ok, old} <- text(change["old"]),
+         {:ok, new} <- text(change["new"]),
+         do: {:ok, %Change{field: field, old: old, new: new}}
+  end
+
+  defp change(_value), do: :error
 
   @impl true
   def dump(%__MODULE__{} = details) do

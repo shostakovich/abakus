@@ -12,8 +12,8 @@ defmodule Abakus.Kasse.Suggestions do
                          über der die das den dem des ein eine einen einem einer))
 
   @type t :: %{
-          titles: %{String.t() => integer()},
-          words: %{String.t() => {integer(), pos_integer()}}
+          titles: %{String.t() => Ecto.UUID.t()},
+          words: %{String.t() => {Ecto.UUID.t(), pos_integer()}}
         }
 
   @doc "The key of a title: its runs of letters in lower case, joined by single spaces."
@@ -25,7 +25,7 @@ defmodule Abakus.Kasse.Suggestions do
   end
 
   @doc "Learns from `history`, `{title, category_id}` pairs of the expenses, newest first."
-  @spec build([{String.t(), integer()}]) :: t()
+  @spec build([{String.t(), Ecto.UUID.t()}]) :: t()
   def build(history) do
     {titles, words} =
       Enum.reduce(history, {%{}, %{}}, fn {title, category_id}, {titles, words} ->
@@ -76,7 +76,7 @@ defmodule Abakus.Kasse.Suggestions do
   end
 
   @doc "The category to suggest for `title`, or nil."
-  @spec suggest(t(), String.t()) :: integer() | nil
+  @spec suggest(t(), String.t()) :: Ecto.UUID.t() | nil
   def suggest(%{titles: titles, words: words}, title) do
     key = title_key(title)
     Map.get(titles, key) || strongest_word(words, String.split(key, " ", trim: true))

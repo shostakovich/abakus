@@ -56,7 +56,7 @@ defmodule Abakus.Kasse.Exports do
     rows =
       for expense <- expenses do
         [
-          Integer.to_string(expense.id),
+          expense.id,
           Format.date(expense.date),
           cell(expense.title),
           cell(if(expense.category, do: expense.category.name, else: "")),
@@ -131,7 +131,7 @@ defmodule Abakus.Kasse.Exports do
       fx_rate: expense.fx_rate,
       fx_source: fx_source(expense.fx_source),
       notes: expense.notes,
-      recurring_id: expense.recurring_expense_id,
+      recurring_id: if(Expense.recurring?(expense), do: expense.recurring_expense_id),
       shares:
         Enum.map(expense.shares, fn share ->
           [

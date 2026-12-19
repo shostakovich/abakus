@@ -1,7 +1,9 @@
 defmodule Abakus.Kasse.Expenses do
   @moduledoc """
   Expenses and reimbursements with their shares. Each change is written together with its
-  activity entry; afterwards `{:expenses_changed, ids}` goes out on the topic `"kasse:expenses"`.
+  activity entry, as one sync write (`Abakus.Sync.write/1`); afterwards `{:expenses_changed, ids}` goes out on the
+  topic `"kasse:expenses"`. A change of an expense's money writes all of it, every share included, so it wins whole
+  (ADR 0034).
 
   An expense input is a map as `input/1` returns it; `Abakus.Kasse.Expenses.Expense.changeset/2`
   checks it. The functions take the caller's scope, which `Abakus.Kasse.Access` checks.
@@ -9,7 +11,7 @@ defmodule Abakus.Kasse.Expenses do
 
   import Ecto.Query
 
-  alias Abakus.Format
+  alias Abakus.{Format, Ids}
   alias Abakus.Kasse.{Access, Activities, BudgetLink, Dates, Participants, Rates, Suggestions}
   alias Abakus.Kasse.Activities.Changes
   alias Abakus.Kasse.Categories.Category
@@ -24,7 +26,7 @@ defmodule Abakus.Kasse.Expenses do
   alias Phoenix.PubSub
 
   @topic "kasse:expenses"
-  @preloads [:category, :paid_by, :shares]
+  @preloads [:category, :paid_by, :shares, :recurring_expense]
 
   @doc "Subscribes the caller to `{:expenses_changed, ids}`."
   def subscribe(%Scope{} = scope) do
@@ -32,7 +34,8 @@ defmodule Abakus.Kasse.Expenses do
     PubSub.subscribe(Abakus.PubSub, @topic)
   end
 
-  defp broadcast(ids), do: PubSub.broadcast(Abakus.PubSub, @topic, {:expenses_changed, ids})
+  @doc "Tells the subscribers that the expenses `ids` changed, or the people and categories they show."
+  def broadcast(ids), do: PubSub.broadcast(Abakus.PubSub, @topic, {:expenses_changed, ids})
 
   @doc "The expense with `id`, deleted ones too, with category, payer and shares; or nil."
   def get_expense(%Scope{} = scope, id) do
@@ -131,7 +134,9 @@ defmodule Abakus.Kasse.Expenses do
 
   defp shares_of(participant_id) do
     from s in ExpenseShare,
-      where: s.expense_id == parent_as(:expense).id and s.participant_id == ^participant_id
+      where:
+        s.expense_id == parent_as(:expense).id and s.participant_id == ^participant_id and
+          is_nil(s.deleted_at)
   end
 
   defp limit_to(query, nil), do: query
@@ -153,7 +158,7 @@ defmodule Abakus.Kasse.Expenses do
   end
 
   @doc """
-  Creates an expense from its input. Options: `:text` for the activity entry,
+  Creates an expense from its input. Options: `:id` it gets (a new one by default), `:text` for the activity entry,
   `:recurring_expense_id`, the rule it is an occurrence of (`{:error, :rule_changed}` when that
   rule is paused, gone or no longer due on the expense's date), and `:budget_account_id` and
   `:adopt` for the budget link (`Abakus.Kasse.BudgetLink.expense_written/3`).
@@ -161,14 +166,15 @@ defmodule Abakus.Kasse.Expenses do
   def create_expense(%Scope{} = scope, attrs, opts \\ []) do
     actor_id = Access.actor_id!(scope)
     rule_id = opts[:recurring_expense_id]
-    changeset = Expense.changeset(%Expense{recurring_expense_id: rule_id}, attrs)
+    expense = %Expense{id: opts[:id] || Ids.generate(), recurring_expense_id: rule_id}
+    changeset = Expense.changeset(expense, attrs)
 
     Sync.write(fn ->
       with :ok <- due_rule(rule_id, Changeset.get_field(changeset, :date)),
            {:ok, changeset} <- validate_references(changeset, :insert),
-           {:ok, expense} <- Repo.insert(changeset),
-           {:ok, shares} <- Expense.shares(expense, expense.id),
-           :ok <- insert_shares(expense.id, shares),
+           {:ok, expense} <- Sync.insert(changeset),
+           {:ok, shares} <- Expense.shares(expense),
+           :ok <- write_shares(expense.id, shares),
            :ok <- link_budget(changeset, nil, reload(expense), link_opts(actor_id, opts)),
            {:ok, _activity} <-
              Activities.log(actor_id, :expense_created, expense.id, %{
@@ -186,7 +192,8 @@ defmodule Abakus.Kasse.Expenses do
 
   defp due_rule(id, date) do
     if Repo.exists?(
-         from r in RecurringExpense, where: r.id == ^id and r.active and r.next_date == ^date
+         from r in RecurringExpense,
+           where: r.id == ^id and r.active and r.next_date == ^date and is_nil(r.deleted_at)
        ),
        do: :ok,
        else: {:error, :rule_changed}
@@ -204,12 +211,19 @@ defmodule Abakus.Kasse.Expenses do
       with {:ok, old} <- fetch_live(id),
            {:ok, changeset} <- validate_references(Expense.changeset(old, attrs), :update),
            {:ok, new} <- Changeset.apply_action(changeset, :update),
-           {:ok, shares} <- Expense.shares(new, id) do
+           {:ok, shares} <- shares(old, new) do
         changes = Changes.expense(old, %{new | shares: shares}, names(), category_names())
         update(old, changeset, shares, changes, link_opts(actor_id, opts))
       end
     end)
     |> committed()
+  end
+
+  # Stored shares stay while the split does: an old expense's odd cent fell by its integer id (ADR 0034).
+  defp shares(old, new) do
+    if Expense.split_inputs(%{old | parts: old.shares}) == Expense.split_inputs(new),
+      do: {:ok, Enum.map(old.shares, &Map.take(&1, [:participant_id, :weight, :amount_cents]))},
+      else: Expense.shares(new)
   end
 
   defp update(old, changeset, _shares, [], link_opts) do
@@ -221,9 +235,8 @@ defmodule Abakus.Kasse.Expenses do
   end
 
   defp update(old, changeset, shares, changes, link_opts) do
-    with {:ok, expense} <- Repo.update(changeset, force: true),
-         {_deleted, _} <- Repo.delete_all(where(ExpenseShare, expense_id: ^expense.id)),
-         :ok <- insert_shares(expense.id, shares),
+    with {:ok, expense} <- Sync.update(changeset, force: true),
+         :ok <- write_money(old, expense, shares),
          :ok <- link_budget(changeset, old, reload(expense), link_opts),
          {:ok, _activity} <-
            Activities.log(link_opts[:by], :expense_updated, expense.id, %{
@@ -242,7 +255,7 @@ defmodule Abakus.Kasse.Expenses do
     Sync.write(fn ->
       with {:ok, old} <- fetch_live(id),
            changeset = Changeset.change(old, deleted_at: DateTime.utc_now()),
-           {:ok, expense} <- Repo.update(changeset),
+           {:ok, expense} <- Sync.update(changeset),
            :ok <- link_budget(changeset, old, nil),
            {:ok, _activity} <-
              Activities.log(actor_id, :expense_deleted, id, %{
@@ -311,15 +324,71 @@ defmodule Abakus.Kasse.Expenses do
       end
 
     changeset =
-      if category_id && not Repo.exists?(where(Category, id: ^category_id)),
-        do: Changeset.add_error(changeset, :category_id, "Unbekannte Kategorie."),
-        else: changeset
+      if category_id &&
+           not Repo.exists?(
+             from c in Category, where: c.id == ^category_id and is_nil(c.deleted_at)
+           ),
+         do: Changeset.add_error(changeset, :category_id, "Unbekannte Kategorie."),
+         else: changeset
 
     if changeset.valid?, do: {:ok, changeset}, else: {:error, %{changeset | action: action}}
   end
 
-  defp insert_shares(expense_id, shares) do
-    Repo.insert_all(ExpenseShare, Enum.map(shares, &Map.put(&1, :expense_id, expense_id)))
+  defp write_money(old, expense, shares) do
+    if Expense.money(old) == Expense.money(expense) and
+         share_values(old.shares) == share_values(shares),
+       do: :ok,
+       else: write_money_block(expense.id, shares)
+  end
+
+  defp write_money_block(expense_id, shares) do
+    :ok = write_shares(expense_id, shares)
+    Sync.rewrite(Expense, expense_id, Expense.money_fields())
+
+    for id <- Repo.all(from s in ExpenseShare, where: s.expense_id == ^expense_id, select: s.id),
+        do: Sync.rewrite(ExpenseShare, id, [:weight, :amount_cents, :deleted_at])
+
+    :ok
+  end
+
+  defp share_values(shares),
+    do: shares |> Enum.map(&{&1.participant_id, &1.weight, &1.amount_cents}) |> Enum.sort()
+
+  # A share's id is named after its expense and person, so a person who rejoins brings their deleted share back.
+  defp write_shares(expense_id, shares) do
+    stored =
+      Map.new(Repo.all(where(ExpenseShare, expense_id: ^expense_id)), &{&1.participant_id, &1})
+
+    kept = MapSet.new(shares, & &1.participant_id)
+
+    for share <- shares do
+      case stored[share.participant_id] do
+        nil ->
+          Sync.insert!(%ExpenseShare{
+            id: Ids.kasse_expense_share(expense_id, share.participant_id),
+            expense_id: expense_id,
+            participant_id: share.participant_id,
+            weight: share.weight,
+            amount_cents: share.amount_cents
+          })
+
+        row ->
+          row
+          |> Changeset.change(
+            weight: share.weight,
+            amount_cents: share.amount_cents,
+            deleted_at: nil
+          )
+          |> Sync.update!()
+      end
+    end
+
+    now = DateTime.utc_now()
+
+    for {participant_id, %ExpenseShare{deleted_at: nil} = row} <- stored,
+        not MapSet.member?(kept, participant_id),
+        do: row |> Changeset.change(deleted_at: now) |> Sync.update!()
+
     :ok
   end
 
@@ -340,10 +409,10 @@ defmodule Abakus.Kasse.Expenses do
     Form.from_expense(expense, Participants.list_participants(scope, :all))
   end
 
-  @doc "The split preview of a form; a new expense splits by the id it will get."
+  @doc "The split preview of a form, by the id the expense has or will get."
   def preview_form(%Scope{} = scope, %Form{} = form) do
     Access.check!(scope)
-    Form.preview(form, form.expense_id || next_id())
+    Form.preview(form)
   end
 
   @doc "The rates of the newest live expenses in another currency than euros, newest first."
@@ -396,7 +465,7 @@ defmodule Abakus.Kasse.Expenses do
       result =
         if existing,
           do: update_expense(scope, existing, input, link_opts),
-          else: create_expense(scope, input, link_opts)
+          else: create_expense(scope, input, [{:id, form.expense_id} | link_opts])
 
       case result do
         {:error, %Changeset{} = changeset} -> {:error, Form.put_errors(form, changeset)}
@@ -442,20 +511,6 @@ defmodule Abakus.Kasse.Expenses do
   end
 
   @doc """
-  The id the next expense gets, by which the preview of a new expense splits its cents. Ids are
-  never reused, not even those of rolled back inserts.
-  """
-  def next_id do
-    %{rows: [[id]]} =
-      Repo.query!("""
-      SELECT max(coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'kasse_expenses'), 0),
-                 coalesce((SELECT max(id) FROM kasse_expenses), 0)) + 1
-      """)
-
-    id
-  end
-
-  @doc """
   A live expense that the input probably duplicates: same date, payer and euro amount, and the
   same title regardless of case, or for a reimbursement the same recipient. Nil for none or an
   invalid input.
@@ -486,7 +541,9 @@ defmodule Abakus.Kasse.Expenses do
          parts: [%{participant_id: recipient}]
        }) do
     join(query, :inner, [e], s in ExpenseShare,
-      on: s.expense_id == e.id and s.participant_id == ^recipient and s.amount_cents != 0
+      on:
+        s.expense_id == e.id and s.participant_id == ^recipient and s.amount_cents != 0 and
+          is_nil(s.deleted_at)
     )
   end
 
@@ -498,7 +555,9 @@ defmodule Abakus.Kasse.Expenses do
     Repo.all(
       from e in Expense,
         join: c in assoc(e, :category),
-        where: is_nil(e.deleted_at) and not e.reimbursement and is_nil(c.archived_at),
+        where:
+          is_nil(e.deleted_at) and not e.reimbursement and is_nil(c.archived_at) and
+            is_nil(c.deleted_at),
         order_by: [desc: e.date, desc: e.id],
         select: {e.title, e.category_id}
     )
@@ -522,7 +581,7 @@ defmodule Abakus.Kasse.Expenses do
     shared =
       from s in ExpenseShare,
         join: e in assoc(s, :expense),
-        where: is_nil(e.deleted_at),
+        where: is_nil(e.deleted_at) and is_nil(s.deleted_at),
         select: %{participant_id: s.participant_id, id: e.id}
 
     Repo.all(

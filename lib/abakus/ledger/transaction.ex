@@ -37,7 +37,7 @@ defmodule Abakus.Ledger.Transaction do
 
     field :deleted_at, :utc_datetime_usec
     field :scheduled_date, :date
-    field :kasse_expense_id, :id
+    field :kasse_expense_id, Ecto.UUID
     field :depot_transaction_id, :id
     field :led_by, Ecto.Enum, values: [:kasse, :depot]
 

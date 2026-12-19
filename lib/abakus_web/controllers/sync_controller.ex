@@ -1,13 +1,16 @@
 defmodule AbakusWeb.SyncController do
   @moduledoc """
   The sync API for a signed-in device (`sync/PROTOCOL.md`, `AbakusWeb.DeviceAuth`). Sync applies the device's
-  messages and answers with the other writers' messages after its cursor; with nothing to send or receive it waits up
-  to 25 seconds for a write to the budget, woken over PubSub, and is refused once woken if the device was signed out
-  meanwhile. Snapshot answers with every synced row for a newly signed-in device.
+  messages and answers with the other writers' messages after its cursor and who the device is (`Abakus.Devices`);
+  with nothing to send or receive it waits up to 25 seconds for a write it reads, woken over PubSub, is refused once
+  woken if the device was signed out meanwhile, and answers at once if what its user reads changed. A device that
+  names the last day of the ECB rates it holds gets the newer ones with the answer.
+  Snapshot answers with every synced row for a newly signed-in device.
   """
   use AbakusWeb, :controller
 
   alias Abakus.{Devices, LocalTime, Sync}
+  alias Abakus.Kasse.Rates
   alias AbakusWeb.DeviceAuth
 
   @limit 1000
@@ -17,10 +20,19 @@ defmodule AbakusWeb.SyncController do
 
     with {:ok, cursor} <- cursor(params["cursor"]),
          {:ok, messages} <- messages(params["messages"]),
-         {:ok, _stored} <- Sync.apply_messages(scope, device.id, messages),
+         {:ok, rates} <- ecb_rates(scope, params),
+         {:ok, stored} <- Sync.apply_messages(scope, device.id, messages),
          :ok <- Devices.synced(device),
-         {messages, cursor, more?} <- pull(scope, device, cursor, messages == []) do
-      json(conn, %{cursor: cursor, messages: Enum.map(messages, &message/1), more: more?})
+         scope = if(stored > 0, do: Devices.reload_scope(scope), else: scope),
+         {scope, {messages, cursor, more?}} <-
+           pull(scope, device, cursor, messages == [] and rates in [nil, %{}]) do
+      answer =
+        Map.merge(
+          %{cursor: cursor, messages: Enum.map(messages, &message/1), more: more?},
+          Devices.identity(scope)
+        )
+
+      json(conn, if(rates, do: Map.put(answer, :ecb_rates, rates), else: answer))
     else
       :signed_out -> DeviceAuth.refuse_token(conn)
       {:error, reason} -> refuse(conn, reason)
@@ -41,8 +53,30 @@ defmodule AbakusWeb.SyncController do
   defp messages(messages) when is_list(messages), do: {:ok, messages}
   defp messages(_messages), do: {:error, :invalid_messages}
 
+  # Only a device that asks for them gets them, and only while it holds the Kasse.
+  defp ecb_rates(scope, params) do
+    with {:ok, last_day} <- Map.fetch(params, "ecb_rates_after"),
+         {:ok, last_day} <- rates_after(last_day) do
+      {:ok, if(Sync.group?(scope), do: Rates.device_ecb_rates(scope, last_day), else: %{})}
+    else
+      :error -> {:ok, nil}
+      {:error, _reason} = error -> error
+    end
+  end
+
+  defp rates_after(nil), do: {:ok, nil}
+
+  defp rates_after(date) when is_binary(date) do
+    case Date.from_iso8601(date) do
+      {:ok, date} -> {:ok, date}
+      {:error, _reason} -> {:error, :invalid_ecb_rates_after}
+    end
+  end
+
+  defp rates_after(_date), do: {:error, :invalid_ecb_rates_after}
+
   defp pull(scope, device, cursor, false = _wait?),
-    do: Sync.pull(scope, cursor, device.id, @limit)
+    do: {scope, Sync.pull(scope, cursor, device.id, @limit)}
 
   defp pull(scope, device, cursor, true = _wait?) do
     Sync.subscribe_messages(scope)
@@ -66,16 +100,26 @@ defmodule AbakusWeb.SyncController do
         receive do
           {:written, writer} when writer != id -> woken(scope, device, cursor, deadline)
         after
-          max(deadline - System.monotonic_time(:millisecond), 0) -> {[], cursor, false}
+          max(deadline - System.monotonic_time(:millisecond), 0) -> {scope, {[], cursor, false}}
         end
 
       pulled ->
-        pulled
+        {scope, pulled}
     end
   end
 
+  # What woke the request may have signed the device out or changed what its user reads, as an archive does; its
+  # access token may have run out or been refreshed meanwhile.
   defp woken(scope, device, cursor, deadline) do
-    if Devices.signed_in?(device), do: wait(scope, device, cursor, deadline), else: :signed_out
+    if Devices.signed_in?(device) do
+      now = Devices.reload_scope(scope)
+
+      if Devices.identity(now) == Devices.identity(scope),
+        do: wait(now, device, cursor, deadline),
+        else: {now, {[], cursor, false}}
+    else
+      :signed_out
+    end
   end
 
   # The connection's process serves its next request too.

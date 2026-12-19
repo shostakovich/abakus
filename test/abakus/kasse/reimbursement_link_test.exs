@@ -5,7 +5,7 @@ defmodule Abakus.Kasse.ReimbursementLinkTest do
   import Abakus.KasseFixtures
 
   alias Abakus.Kasse.{Balances, BudgetLink, Expenses, Participants}
-  alias Abakus.Kasse.BudgetLink.Link
+  alias Abakus.Kasse.BudgetLink.{Link, ReimbursementAccount}
   alias Abakus.Kasse.Expenses.Expense
   alias Abakus.Ledger
   alias Abakus.Ledger.Transaction
@@ -70,7 +70,26 @@ defmodule Abakus.Kasse.ReimbursementLinkTest do
       assert shared.id == led(payback).id
       assert shared.transfer_transaction_id == checking.id
       assert Ledger.led_by(budget_scope(), checking) == {:kasse_expense, payback.id}
+      assert account_row(payback) == c.checking.id
       balances_agree(c)
+    end
+
+    test "leaves the account open again with the budget owner's row", c do
+      payback =
+        create_with!(reimbursement(3000, "2026-10-12", c.anna, c.ben), c.anna,
+          budget_account_id: c.checking.id
+        )
+
+      {:ok, _payback} =
+        Expenses.update_expense(scope_of(c.anna), payback, Expenses.input(payback),
+          budget_account_id: nil
+        )
+
+      assert [%{transfer_transaction_id: nil}] = live(c.shared)
+      assert live(c.checking) == []
+
+      assert %ReimbursementAccount{account_id: nil, deleted_at: nil} =
+               Repo.get!(ReimbursementAccount, row_id(payback))
     end
   end
 
@@ -85,6 +104,7 @@ defmodule Abakus.Kasse.ReimbursementLinkTest do
       assert Ledger.led_by(budget_scope(), transaction) == {:kasse_expense, payback.id}
       assert led(payback).id == transaction.transfer_transaction_id
       assert length(live(c.shared)) == 1
+      assert account_row(payback) == c.checking.id
       balances_agree(c)
     end
 
@@ -379,6 +399,7 @@ defmodule Abakus.Kasse.ReimbursementLinkTest do
       assert shared_id == transaction.transfer_transaction_id
       assert led(payback).id == shared_id
       assert [%{amount: 2500, date: ~D[2026-10-12]}] = live(c.checking)
+      assert account_row(payback) == c.checking.id
       balances_agree(c)
     end
 
@@ -409,6 +430,14 @@ defmodule Abakus.Kasse.ReimbursementLinkTest do
     cleo = person!("Cleo").id
     create!(reimbursement(3000, "2026-10-12", c.ben, cleo), c.ben)
     assert live(c.shared) == []
+  end
+
+  defp row_id(expense), do: Abakus.Ids.kasse_reimbursement_account(expense.id)
+
+  defp account_row(expense) do
+    row = Repo.get!(ReimbursementAccount, row_id(expense))
+    assert row.user_id == budget_scope().user.id
+    ReimbursementAccount.account_id(row)
   end
 
   defp create_with!(attrs, actor, opts) do

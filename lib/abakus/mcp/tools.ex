@@ -230,12 +230,11 @@ defmodule Abakus.MCP.Tools do
              Activities.actions(),
              "Only this action, e.g. expense_created, expense_updated, expense_deleted, settings_updated."
            ), []},
-          {:expense_id, :integer,
-           integer("Only entries of this expense (id as in search_expenses).", 1), []},
-          {:before_id, :integer,
-           integer(
-             "Paging: only entries with a smaller id (pass the id of the last entry of the previous page).",
-             1
+          {:expense_id, :string, text("Only entries of this expense (id as in search_expenses)."),
+           []},
+          {:before_id, :string,
+           text(
+             "Paging: only entries before this one (pass the id of the last entry of the previous page)."
            ), []},
           {:limit, :integer, limit("Maximum number of entries, default 50."), []}
         ],
@@ -373,12 +372,8 @@ defmodule Abakus.MCP.Tools do
   defp choice(values, description),
     do: %{type: "string", description: description, enum: Enum.map(values, &Atom.to_string/1)}
 
-  defp integer(description, minimum, maximum \\ nil) do
-    %{type: "integer", description: description, minimum: minimum, maximum: maximum}
-    |> Map.reject(fn {_key, value} -> is_nil(value) end)
-  end
-
-  defp limit(description), do: integer(description, 1, @max_rows)
+  defp limit(description),
+    do: %{type: "integer", description: description, minimum: 1, maximum: @max_rows}
 
   defp number(description, opts) do
     %{

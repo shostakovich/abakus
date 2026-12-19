@@ -6,14 +6,14 @@ defmodule Abakus.Kasse.Ledger do
   """
 
   @type entry :: %{
-          paid_by_id: integer(),
+          paid_by_id: Ecto.UUID.t(),
           amount_cents: integer(),
-          shares: [%{participant_id: integer(), amount_cents: integer()}]
+          shares: [%{participant_id: Ecto.UUID.t(), amount_cents: integer()}]
         }
-  @type transfer :: %{from: integer(), to: integer(), amount_cents: pos_integer()}
+  @type transfer :: %{from: Ecto.UUID.t(), to: Ecto.UUID.t(), amount_cents: pos_integer()}
 
   @doc "The balance of everybody who paid or shares in `entries`, by participant id."
-  @spec balances([entry()]) :: %{integer() => integer()}
+  @spec balances([entry()]) :: %{Ecto.UUID.t() => integer()}
   def balances(entries) do
     Enum.reduce(entries, %{}, fn entry, balances ->
       entry
@@ -28,7 +28,7 @@ defmodule Abakus.Kasse.Ledger do
     do: Enum.uniq([entry.paid_by_id | Enum.map(entry.shares, & &1.participant_id)])
 
   @doc "What `entry` changes in the balance of one person: what they paid minus their share."
-  @spec change(entry(), integer()) :: integer()
+  @spec change(entry(), Ecto.UUID.t()) :: integer()
   def change(entry, participant_id) do
     paid = if entry.paid_by_id == participant_id, do: entry.amount_cents, else: 0
 
@@ -42,7 +42,7 @@ defmodule Abakus.Kasse.Ledger do
   Transfers that bring every balance to 0, greedily: the largest debtor pays the largest
   creditor; ties go to the smaller id.
   """
-  @spec settle(%{integer() => integer()}) :: [transfer()]
+  @spec settle(%{Ecto.UUID.t() => integer()}) :: [transfer()]
   def settle(balances) do
     balances |> Map.reject(fn {_id, balance} -> balance == 0 end) |> settle([])
   end

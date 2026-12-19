@@ -1,15 +1,15 @@
 defmodule Abakus.Kasse.Activities do
   @moduledoc """
   The activity log: expenses created, changed and deleted, and changes to the settings. Entries
-  are written in the transaction of the change they describe, by the Kasse's own modules with
-  the id of the person acting (nil for the system); reads take the caller's scope.
+  are written in the sync write of the change they describe (`Abakus.Sync.write/1`), by the Kasse's own modules with
+  the id of the person acting (nil for the system), and never changed; reads take the caller's scope.
   """
 
   import Ecto.Query
 
   alias Abakus.Kasse.Access
   alias Abakus.Kasse.Activities.{Activity, Details}
-  alias Abakus.Repo
+  alias Abakus.{Repo, Sync}
   alias Abakus.Users.Scope
 
   @doc "Logs a change to the settings (people, categories, rates, …) described by `text`."
@@ -20,7 +20,7 @@ defmodule Abakus.Kasse.Activities do
   `:text`.
   """
   def log(actor_id, action, expense_id, details) do
-    Repo.insert(%Activity{
+    Sync.insert(%Activity{
       actor_id: actor_id,
       action: action,
       expense_id: expense_id,

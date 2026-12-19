@@ -32,10 +32,51 @@ public struct SyncTokens: Codable, Hashable, Sendable {
     }
 }
 
+/// Who the signed-in device is: the user's active participant of the Kasse, if any, and whether they own the budget.
+public struct SyncIdentity: Hashable, Sendable {
+    public var participantId: String?
+    public var ownsBudget: Bool
+
+    public init(participantId: String?, ownsBudget: Bool) {
+        self.participantId = participantId
+        self.ownsBudget = ownsBudget
+    }
+}
+
+/// A token answer: the tokens and who they sign in.
+public struct SyncGrant: Hashable, Sendable {
+    public var tokens: SyncTokens
+    public var identity: SyncIdentity
+}
+
 public struct SyncAnswer: Hashable, Sendable, Decodable {
     public var cursor: Int
     public var messages: [SyncMessage]
     public var more: Bool
+    /// The ECB rates after the last day the device holds, by currency and ISO day, as decimal text.
+    public var ecbRates: [String: [String: String]]?
+    /// Who the device is now; nil from a server that does not say.
+    public var identity: SyncIdentity?
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        cursor = try container.decode(Int.self, forKey: .cursor)
+        messages = try container.decode([SyncMessage].self, forKey: .messages)
+        more = try container.decode(Bool.self, forKey: .more)
+        ecbRates = try container.decodeIfPresent([String: [String: String]].self, forKey: .ecbRates)
+        identity = try container.decodeIfPresent(Bool.self, forKey: .budgetOwner).map { owns in
+            SyncIdentity(
+                participantId: try container.decodeIfPresent(String.self, forKey: .participantId)?.lowercased(),
+                ownsBudget: owns)
+        }
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case cursor, messages, more
+        case ecbRates = "ecb_rates"
+        case participantId = "participant_id"
+        case budgetOwner = "budget_owner"
+    }
 }
 
 public struct SyncSnapshot: Hashable, Sendable, Codable {
@@ -86,7 +127,7 @@ public struct AbakusServer: Sendable {
         self.transport = transport
     }
 
-    public func exchange(code: String, verifier: String, now: Date) async throws -> SyncTokens {
+    public func exchange(code: String, verifier: String, now: Date) async throws -> SyncGrant {
         try await token(
             [
                 "grant_type": "authorization_code", "client_id": Self.clientId, "code": code,
@@ -94,7 +135,7 @@ public struct AbakusServer: Sendable {
             ], now: now)
     }
 
-    public func refresh(_ tokens: SyncTokens, now: Date) async throws -> SyncTokens {
+    public func refresh(_ tokens: SyncTokens, now: Date) async throws -> SyncGrant {
         try await token(
             ["grant_type": "refresh_token", "client_id": Self.clientId, "refresh_token": tokens.refreshToken],
             now: now)
@@ -115,11 +156,15 @@ public struct AbakusServer: Sendable {
         return try await decode(SyncSnapshot.self, from: send(request))
     }
 
-    public func sync(accessToken: String, cursor: Int, messages: [SyncMessage]) async throws -> SyncAnswer {
+    /// `ecbRatesAfter` is the last day of the ECB rates the device holds, nil for none.
+    public func sync(
+        accessToken: String, cursor: Int, messages: [SyncMessage], ecbRatesAfter: DateWithoutTime? = nil
+    ) async throws -> SyncAnswer {
         var request = apiRequest("api/sync", accessToken: accessToken)
         request.httpMethod = "POST"
         request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-        request.httpBody = try JSONEncoder().encode(SyncPush(cursor: cursor, messages: messages))
+        request.httpBody = try JSONEncoder().encode(
+            SyncPush(cursor: cursor, messages: messages, ecbRatesAfter: ecbRatesAfter))
         request.timeoutInterval = 60
         return try await decode(SyncAnswer.self, from: send(request))
     }
@@ -132,16 +177,21 @@ public struct AbakusServer: Sendable {
         return request
     }
 
-    private func token(_ parameters: [String: String], now: Date) async throws -> SyncTokens {
+    /// Only the budget owner signed in before the answer named who signs in.
+    private func token(_ parameters: [String: String], now: Date) async throws -> SyncGrant {
         var request = URLRequest(url: url.appending(path: "oauth/token"))
         request.httpMethod = "POST"
         request.setValue("application/x-www-form-urlencoded", forHTTPHeaderField: "Content-Type")
         request.setValue("application/json", forHTTPHeaderField: "Accept")
         request.httpBody = Self.form(parameters)
         let answer = try await decode(TokenAnswer.self, from: send(request))
-        return SyncTokens(
+        let tokens = SyncTokens(
             accessToken: answer.accessToken, refreshToken: answer.refreshToken,
             expiresAt: now.addingTimeInterval(TimeInterval(answer.expiresIn)), deviceId: answer.deviceId)
+        return SyncGrant(
+            tokens: tokens,
+            identity: SyncIdentity(
+                participantId: answer.participantId?.lowercased(), ownsBudget: answer.budgetOwner ?? true))
     }
 
     private func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
@@ -210,9 +260,23 @@ public struct AbakusServer: Sendable {
     }
 }
 
+/// Names the ECB rates' last day even without one, so the server sends those of the last twelve months.
 private struct SyncPush: Encodable {
     var cursor: Int
     var messages: [SyncMessage]
+    var ecbRatesAfter: DateWithoutTime?
+
+    private enum CodingKeys: String, CodingKey {
+        case cursor, messages
+        case ecbRatesAfter = "ecb_rates_after"
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(cursor, forKey: .cursor)
+        try container.encode(messages, forKey: .messages)
+        try container.encode(ecbRatesAfter, forKey: .ecbRatesAfter)
+    }
 }
 
 private struct TokenAnswer: Decodable {
@@ -220,12 +284,16 @@ private struct TokenAnswer: Decodable {
     var refreshToken: String
     var expiresIn: Int
     var deviceId: String
+    var participantId: String?
+    var budgetOwner: Bool?
 
     enum CodingKeys: String, CodingKey {
         case accessToken = "access_token"
         case refreshToken = "refresh_token"
         case expiresIn = "expires_in"
         case deviceId = "device_id"
+        case participantId = "participant_id"
+        case budgetOwner = "budget_owner"
     }
 }
 

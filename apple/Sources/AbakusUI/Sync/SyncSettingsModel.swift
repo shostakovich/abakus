@@ -30,10 +30,10 @@ public final class SyncSettingsModel {
     public var statusText: String {
         switch sync.status {
         case .notSignedIn:
-            "Melde \(device.accusative) bei Abakus an, um dein Budget zu synchronisieren."
+            "Melde \(device.accusative) bei Abakus an, um zu synchronisieren."
         case .signedOutRemotely:
             "\(device.sentenceSubject) wurde in Abakus abgemeldet. Melde \(device.pronounAccusative) wieder an, um "
-                + "weiter zu synchronisieren; bis dahin bleiben das Budget und \(unsent) auf \(device.dative)."
+                + "weiter zu synchronisieren; bis dahin bleiben \(holdings) und \(unsent) auf \(device.dative)."
         case .inStep, .offline, .error:
             cloudStatus.tooltip
         }
@@ -41,6 +41,16 @@ public final class SyncSettingsModel {
 
     public var cloudStatus: CloudSyncStatus {
         CloudSyncStatus(sync.status, pendingChanges: sync.pendingChanges, lastSync: sync.lastSync, on: device)
+    }
+
+    /// What the device holds by who signed it in; an unnamed device is the budget owner's.
+    private var holdings: String {
+        switch (sync.identity?.ownsBudget ?? true, sync.identity?.participantId != nil) {
+        case (true, true): "das Budget und die Kasse"
+        case (true, false): "das Budget"
+        case (false, true): "die Kasse"
+        case (false, false): "die Daten"
+        }
     }
 
     private var unsent: String {
@@ -51,7 +61,7 @@ public final class SyncSettingsModel {
         let count = signOutWarning ?? 0
         let (sent, lost) = count == 1 ? ("wurde", "geht") : ("wurden", "gehen")
         return "\(CloudSyncStatus.changes(count)) \(sent) noch nicht an Abakus gesendet und \(lost) beim Abmelden "
-            + "verloren. Dann löscht Abakus das Budget auf \(device.dative)."
+            + "verloren. Dann löscht Abakus \(holdings) auf \(device.dative)."
     }
 
     public func signInClicked() async {
@@ -86,7 +96,7 @@ public final class SyncSettingsModel {
 
 public enum SignInText {
     public static let title = "Abakus"
-    public static let message = "Dein Budget liegt auf deinem Abakus-Server. Melde dich an, um es hier zu sehen."
+    public static let message = "Budget und Kasse liegen auf deinem Abakus-Server. Melde dich an, um sie hier zu sehen."
     public static let addressPrompt = "https://abakus.example.org"
     public static let signIn = "Anmelden"
 }

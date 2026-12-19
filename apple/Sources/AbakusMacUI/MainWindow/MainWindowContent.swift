@@ -25,6 +25,8 @@ public struct MainWindowContent: View {
     public var body: some View {
         if model.showsSignIn, let syncSettings = model.syncSettings {
             SignInView(model: syncSettings)
+        } else if model.holdsNoArea, let syncSettings = model.syncSettings {
+            NoAreaView(model: syncSettings)
         } else {
             budgetWindow
         }
@@ -33,7 +35,8 @@ public struct MainWindowContent: View {
     private var budgetWindow: some View {
         NavigationSplitView(columnVisibility: $columnVisibility) {
             SidebarView(
-                model: model.sidebar, onAddAccount: model.accounts.addAccountClicked,
+                model: model.sidebar, areas: model.areas, onSwitchArea: model.switchArea,
+                onAddAccount: model.accounts.addAccountClicked,
                 onEditAccount: model.accounts.editAccountRequested
             )
             // A column width only takes effect on the column's root view.
@@ -72,6 +75,12 @@ struct MainPanel: View {
     var body: some View {
         if model.navigation.selection == .budget {
             BudgetView(model: model.budget)
+        } else if model.navigation.selection == .kasseExpenses {
+            KasseExpensesView(model: model.kasse)
+        } else if model.navigation.selection == .kasseBalances {
+            KasseBalancesView(model: model.kasseBalances)
+        } else if model.navigation.selection == .kasseActivity {
+            KasseActivityView(model: model.kasseActivity)
         } else if model.showsRegister {
             RegisterView(model: model.register)
         } else {
@@ -92,6 +101,7 @@ struct AppSheetView: View {
         case .addAccount(let form): AddAccountSheet(controller: model.accounts, form: form)
         case .closedAccounts: ClosedAccountsSheet(register: model.register)
         case .scheduled(let editor): ScheduledTransactionSheet(scheduler: model.register.scheduler, editor: editor)
+        case .kasseExpense(let form): KasseExpenseSheet(model: model.kasse, form: form)
         }
     }
 }

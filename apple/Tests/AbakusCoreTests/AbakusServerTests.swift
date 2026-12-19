@@ -15,11 +15,37 @@ private struct AnsweringTransport: HTTPTransport {
 }
 
 struct AbakusServerTests {
-    private func exchange(status: Int = 200, contentType: String, body: String) async throws {
+    @discardableResult
+    private func exchange(status: Int = 200, contentType: String, body: String) async throws -> SyncGrant {
         let server = AbakusServer(
             url: URL(string: "https://abakus.test")!,
             transport: AnsweringTransport(status: status, contentType: contentType, body: body))
-        _ = try await server.exchange(code: "code", verifier: String(repeating: "v", count: 43), now: Date())
+        return try await server.exchange(code: "code", verifier: String(repeating: "v", count: 43), now: Date())
+    }
+
+    private static let tokens = """
+        "access_token": "a", "token_type": "Bearer", "expires_in": 3600, "refresh_token": "r", "device_id": "mac-1"
+        """
+
+    @Test func theTokenAnswerNamesTheParticipantAndWhetherTheUserOwnsTheBudget() async throws {
+        let participant = try await exchange(
+            contentType: "application/json",
+            body:
+                "{\(Self.tokens), \"participant_id\": \"0190ABCD-0000-7000-8000-000000000001\", \"budget_owner\": false}"
+        )
+        #expect(
+            participant.identity
+                == SyncIdentity(participantId: "0190abcd-0000-7000-8000-000000000001", ownsBudget: false))
+        #expect(participant.tokens.deviceId == "mac-1")
+
+        let owner = try await exchange(
+            contentType: "application/json", body: "{\(Self.tokens), \"participant_id\": null, \"budget_owner\": true}")
+        #expect(owner.identity == SyncIdentity(participantId: nil, ownsBudget: true))
+    }
+
+    @Test func anOlderServerSignsInOnlyTheBudgetOwner() async throws {
+        let grant = try await exchange(contentType: "application/json", body: "{\(Self.tokens)}")
+        #expect(grant.identity == SyncIdentity(participantId: nil, ownsBudget: true))
     }
 
     @Test func aWebPageInsteadOfDataPointsAtASignInServiceInFront() async throws {

@@ -20,19 +20,25 @@
                 }
             }
             .commands {
-                if case .opened(let model, let navigation) = AppLaunch.shared.outcome, !model.showsSignIn {
+                if case .opened(let model, let navigation) = AppLaunch.shared.outcome, !model.showsSignIn,
+                    !model.holdsNoArea
+                {
                     let waits = navigation.showsSheet
                     CommandGroup(replacing: .appSettings) {
                         Button("Einstellungen", action: navigation.goToSettings).keyboardShortcut(",").disabled(waits)
                     }
-                    CommandGroup(before: .toolbar) {
-                        Button("Zum Budget", action: navigation.goToBudget).keyboardShortcut("b").disabled(waits)
-                        Button("Zu den Konten", action: navigation.goToAccounts).keyboardShortcut("t").disabled(waits)
-                        Button(PayeeSettingsModel.title, action: model.register.payeeSettingsShortcut)
-                            .keyboardShortcut("y")
-                            .disabled(model.showsScreenSheet)
+                    if model.areas.contains(.finanzen) {
+                        CommandGroup(before: .toolbar) {
+                            Button("Zum Budget", action: navigation.goToBudget).keyboardShortcut("b").disabled(waits)
+                            Button("Zu den Konten", action: navigation.goToAccounts).keyboardShortcut("t")
+                                .disabled(waits)
+                            Button(PayeeSettingsModel.title, action: model.register.payeeSettingsShortcut)
+                                .keyboardShortcut("y")
+                                .disabled(model.showsScreenSheet)
+                        }
+                        RegisterCommands(
+                            model: model, isTouch: true, addingWaits: waits || navigation.area != .finanzen)
                     }
-                    RegisterCommands(model: model, isTouch: true, addingWaits: waits)
                 }
             }
         }

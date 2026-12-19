@@ -1,14 +1,13 @@
 defmodule AbakusWeb.OAuthController do
   @moduledoc """
   Abakus as the OAuth 2.1 authorization server of its apps (ADR 0026, `Abakus.Devices`): the metadata (RFC 8414), the
-  authorization page, where the signed-in budget owner confirms an app's sign-in, and the token and revocation
-  endpoints. A request naming an unknown client or another redirect is answered here, never redirected (RFC 6749
-  4.1.2.1).
+  authorization page, where a signed-in user who may (`Abakus.Devices.may_sign_in?/1`) confirms an app's sign-in, and
+  the token and revocation endpoints. A request naming an unknown client or another redirect is answered here, never
+  redirected (RFC 6749 4.1.2.1).
   """
   use AbakusWeb, :controller
 
   alias Abakus.Devices
-  alias Abakus.Users.Scope
   alias AbakusWeb.ContentSecurityPolicy
 
   def metadata(conn, _params) do
@@ -36,7 +35,8 @@ defmodule AbakusWeb.OAuthController do
         |> render(:authorize,
           page_title: "App anmelden",
           request: request,
-          owner?: Scope.budget_owner?(conn.assigns.current_scope)
+          may_sign_in?: Devices.may_sign_in?(conn.assigns.current_scope),
+          holds: Devices.identity(conn.assigns.current_scope)
         )
 
       {:error, :invalid_client} ->
@@ -151,7 +151,9 @@ defmodule AbakusWeb.OAuthController do
       token_type: "Bearer",
       expires_in: tokens.expires_in,
       refresh_token: tokens.refresh_token,
-      device_id: tokens.device_id
+      device_id: tokens.device_id,
+      participant_id: tokens.participant_id,
+      budget_owner: tokens.budget_owner
     })
   end
 

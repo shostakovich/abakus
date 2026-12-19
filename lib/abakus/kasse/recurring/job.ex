@@ -1,7 +1,8 @@
 defmodule Abakus.Kasse.Recurring.Job do
   @moduledoc """
-  Catches up the recurring expenses every hour, the first time at boot. The runs keep to a fixed
-  interval; one that overruns it starts the next right away and drops the missed ones.
+  Catches up the recurring expenses every hour, the first time at boot, and after a device's messages changed a rule
+  (`Abakus.Kasse.Incoming`). The runs keep to a fixed interval; one that overruns it starts the next right away and
+  drops the missed ones.
   """
 
   use GenServer
@@ -29,8 +30,8 @@ defmodule Abakus.Kasse.Recurring.Job do
     {:noreply, next_tick(tick, now, @every)}
   end
 
-  # A crash would restart the job, which would run again at once.
-  defp run do
+  @doc "Catches up once, logging what it created and what failed; a crash would restart the job, so it rescues."
+  def run do
     case Recurring.catch_up(Scope.system()) do
       {:ok, 0} ->
         :ok

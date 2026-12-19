@@ -9,7 +9,8 @@ defmodule Abakus.Depot.PortfoliosTest do
   alias Abakus.Depot.Portfolios.TransactionUnit
   alias Abakus.Depot.Settings
   alias Abakus.{ExchangeRates, Ledger}
-  alias Abakus.ExchangeRates.ExchangeRate
+  alias Abakus.Kasse.Rates
+  alias Abakus.Users.Scope
 
   @friday ~D[2026-10-02]
   @saturday ~D[2026-10-03]
@@ -1127,17 +1128,13 @@ defmodule Abakus.Depot.PortfoliosTest do
       assert Portfolios.net_worth(ctx.scope, [@friday]) == %{@friday => money(1_000)}
     end
 
-    test "ignores manual rates", ctx do
+    test "ignores the Kasse's manual rates", ctx do
       security = security_fixture(quote_feed: :manual, currency: "USD")
       price_fixture(security, @friday, price(110), :manual)
       ExchangeRates.store([{"USD", ~D[2026-10-01], Decimal.new("1.10")}])
 
-      Repo.insert!(%ExchangeRate{
-        currency: "USD",
-        date: @friday,
-        source: :manual,
-        rate: Decimal.new("2.20")
-      })
+      {:ok, _rate} =
+        Rates.put_manual_rate(Scope.system(), %{currency: "USD", date: @friday, rate: 2.2})
 
       deliver(ctx.scope, ctx.portfolio, security, @friday, 10)
 

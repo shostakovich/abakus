@@ -6,6 +6,8 @@ import SwiftUI
 struct FormSheet<Content: View>: View {
     static var width: CGFloat { 500 }
     static var fieldWidth: CGFloat { 220 }
+    static var minScrollingHeight: CGFloat { 240 }
+    static var idealScrollingHeight: CGFloat { 560 }
 
     let title: String
     var message: Text?
@@ -13,6 +15,8 @@ struct FormSheet<Content: View>: View {
     var destructive: FormSheetAction?
     let confirmTitle: String
     var canConfirm = true
+    /// A form that can outgrow the window scrolls between title and buttons.
+    var scrolls = false
     let onConfirm: () -> Void
     let onCancel: () -> Void
     @ViewBuilder let content: Content
@@ -29,7 +33,10 @@ struct FormSheet<Content: View>: View {
             .padding(.top, 20)
             Form { content }
                 .formStyle(.grouped)
-                .scrollDisabled(true)
+                .scrollDisabled(!scrolls)
+                .frame(
+                    minHeight: scrolls ? Self.minScrollingHeight : nil,
+                    idealHeight: scrolls ? Self.idealScrollingHeight : nil)
             if let note {
                 Text(note).formFootnote()
                     .padding(.horizontal, 30)

@@ -2,20 +2,10 @@ defmodule Abakus.ExchangeRatesTest do
   use Abakus.DataCase
 
   alias Abakus.{ExchangeRates, FakeExchangeRateSource}
-  alias Abakus.ExchangeRates.ExchangeRate
 
   @now ~U[2026-10-09 15:00:00.000000Z]
 
   defp rate(currency, date, value), do: {currency, date, Decimal.new(value)}
-
-  defp manual(currency, date, value) do
-    Repo.insert!(%ExchangeRate{
-      currency: currency,
-      date: date,
-      source: :manual,
-      rate: Decimal.new(value)
-    })
-  end
 
   describe "load/1" do
     test "an empty table loads from the first ECB day on, a later run from the last stored day" do
@@ -30,15 +20,6 @@ defmodule Abakus.ExchangeRatesTest do
       ExchangeRates.load(@now)
 
       assert_received {:rates, ~D[2026-10-08]}
-    end
-
-    test "a manual rate does not move the start" do
-      manual("USD", ~D[2026-10-08], "1.2")
-      FakeExchangeRateSource.stub(fn _from -> {:ok, []} end)
-
-      ExchangeRates.load(@now)
-
-      assert_received {:rates, ~D[1999-01-04]}
     end
 
     test "a failing source is recorded and returned" do
@@ -135,22 +116,75 @@ defmodule Abakus.ExchangeRatesTest do
            ]
   end
 
+  test "the currencies and their rates after a date are read by seeks of the index" do
+    ExchangeRates.store([
+      rate("USD", ~D[2026-10-01], "1.1"),
+      rate("USD", ~D[2026-10-05], "1.5"),
+      rate("JPY", ~D[2026-10-05], "160"),
+      rate("CHF", ~D[2026-10-05], "0.9")
+    ])
+
+    {rates, plans} =
+      query_plans(fn ->
+        ExchangeRates.list_rates_after(ExchangeRates.list_currencies(), ~D[2026-10-01])
+      end)
+
+    assert Enum.sort(rates) == [
+             rate("CHF", ~D[2026-10-05], "0.9"),
+             rate("JPY", ~D[2026-10-05], "160"),
+             rate("USD", ~D[2026-10-05], "1.5")
+           ]
+
+    assert plans != []
+    for plan <- plans, do: assert(plan =~ "SEARCH" and plan =~ "INDEX", plan)
+  end
+
+  defp query_plans(fun) do
+    handler = make_ref()
+    test = self()
+
+    :telemetry.attach(
+      handler,
+      [:abakus, :repo, :query],
+      fn _event, _measures, meta, _config ->
+        if meta.source == "exchange_rates", do: send(test, {handler, meta.query, meta.params})
+      end,
+      nil
+    )
+
+    result = fun.()
+    :telemetry.detach(handler)
+
+    plans =
+      for {query, params} <- receive_all(handler) do
+        ("EXPLAIN QUERY PLAN " <> query)
+        |> Repo.query!(params)
+        |> Map.fetch!(:rows)
+        |> Enum.map_join("; ", &List.last/1)
+      end
+
+    {result, plans}
+  end
+
+  defp receive_all(handler) do
+    receive do
+      {^handler, query, params} -> [{query, params} | receive_all(handler)]
+    after
+      0 -> []
+    end
+  end
+
   test "without rates there is no last date" do
     assert ExchangeRates.last_date() == nil
   end
 
-  test "lookups read only ECB rates" do
-    ExchangeRates.store([rate("USD", ~D[2026-10-01], "1.1")])
-    manual("USD", ~D[2026-10-02], "1.2")
-    manual("JPY", ~D[2026-10-02], "160")
+  test "the newest rate on or before a date, not before a limit" do
+    ExchangeRates.store([rate("USD", ~D[2026-09-30], "1.11")])
 
-    assert ExchangeRates.list_rates_since(["USD", "JPY"], ~D[2026-10-02]) == [
-             rate("USD", ~D[2026-10-01], "1.1")
-           ]
-
-    assert ExchangeRates.latest("USD").date == ~D[2026-10-01]
-    assert ExchangeRates.latest("JPY") == nil
-    assert ExchangeRates.last_date() == ~D[2026-10-01]
+    assert %{date: ~D[2026-09-30]} = ExchangeRates.newest("USD", ~D[2026-10-02])
+    assert ExchangeRates.newest("USD", ~D[2026-09-29]) == nil
+    assert ExchangeRates.newest("USD", ~D[2026-10-12], not_before: ~D[2026-10-01]) == nil
+    assert ExchangeRates.newest("JPY", ~D[2026-10-02]) == nil
   end
 
   describe "the stored rates" do
@@ -161,8 +195,6 @@ defmodule Abakus.ExchangeRatesTest do
         rate("GBP", ~D[2026-09-30], "0.85"),
         rate("CHF", ~D[2026-09-30], "0.94")
       ])
-
-      manual("XYZ", ~D[2026-09-01], "4.5")
 
       assert ExchangeRates.ecb_stats() == %{
                count: 4,
@@ -178,37 +210,12 @@ defmodule Abakus.ExchangeRatesTest do
                  {"USD", Decimal.new("1.111")}
                ]
 
-      assert ExchangeRates.list_currencies() == ["CHF", "GBP", "USD", "XYZ"]
+      assert ExchangeRates.list_currencies() == ["CHF", "GBP", "USD"]
     end
 
     test "are empty without any" do
       assert ExchangeRates.ecb_stats() == %{count: 0, currencies: 0, from: nil, to: nil}
       assert ExchangeRates.latest_ecb_rates() == []
-    end
-  end
-
-  describe "manual rates" do
-    test "are stored, found as the newest of their source and deleted" do
-      ExchangeRates.store([rate("USD", ~D[2026-09-30], "1.11")])
-
-      assert {:ok, %ExchangeRate{currency: "USD", source: :manual}} =
-               ExchangeRates.put_manual_rate(%{
-                 currency: " usd ",
-                 date: ~D[2026-09-20],
-                 rate: 1.2
-               })
-
-      assert %{source: :manual, date: ~D[2026-09-20]} =
-               ExchangeRates.newest("USD", :manual, ~D[2026-10-02])
-
-      assert %{source: :ecb} = ExchangeRates.newest("USD", :ecb, ~D[2026-10-02])
-
-      assert ExchangeRates.newest("USD", :ecb, ~D[2026-10-12], not_before: ~D[2026-10-01]) ==
-               nil
-
-      assert ExchangeRates.delete_manual_rate("usd", ~D[2026-09-20]) == :ok
-      assert ExchangeRates.delete_manual_rate("USD", ~D[2026-09-20]) == {:error, :not_found}
-      assert ExchangeRates.list_manual_rates() == []
     end
   end
 end

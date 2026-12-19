@@ -1,7 +1,7 @@
 defmodule Abakus.Sync.Authority do
   @moduledoc """
-  What a device may not change (ADR 0020, `sync/PROTOCOL.md`). Only the server writes a transaction's `led_by` and
-  `matched_transaction_id` and an account's `shared_expenses`. A transaction a source leads, itself or through its
+  What a device may not change (ADR 0020, `sync/PROTOCOL.md`). Only the server writes a transaction's `led_by`,
+  `kasse_expense_id` and `matched_transaction_id` and an account's `shared_expenses`. A transaction a source leads, itself or through its
   transfer counterpart, keeps the fields its source leads, and a part of one keeps all of its fields; a transaction or
   part the messages would join to one, as its counterpart or its part, keeps the field that would join it. A device's
   message for such a field is not applied, and the server writes the field again, so the device converges back. A
@@ -23,7 +23,7 @@ defmodule Abakus.Sync.Authority do
     :deleted_at
   ]
 
-  @server_written [:led_by, :matched_transaction_id]
+  @server_written [:led_by, :kasse_expense_id, :matched_transaction_id]
 
   @doc """
   Sorts the messages, the newest one of each field, into `{applied, refused, undone}`: the messages to apply, the

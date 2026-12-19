@@ -6,6 +6,7 @@ defmodule Abakus.DevicesTest do
 
   alias Abakus.{Devices, Users, UsersFixtures}
   alias Abakus.Devices.Device
+  alias Abakus.Kasse.Participants
   alias Abakus.Users.{Scope, UserToken}
 
   setup do
@@ -28,11 +29,19 @@ defmodule Abakus.DevicesTest do
       assert Devices.list_devices(c.scope) == []
     end
 
-    test "only for the budget owner, with an S256 challenge and a name", c do
+    test "only for the budget owner or an active participant, with an S256 challenge and a name",
+         c do
       other = Scope.for_user(UsersFixtures.user_fixture())
 
       assert Devices.authorize(other, client(), "MacBook", challenge(verifier())) ==
-               {:error, :not_owner}
+               {:error, :not_allowed}
+
+      {:ok, participant} =
+        Participants.create_participant(Scope.system(), %{name: "Ben", email: other.user.email})
+
+      ben = Scope.for_participant(participant)
+      assert {:ok, _code} = Devices.authorize(ben, client(), "iPhone", challenge(verifier()))
+      Repo.delete_all(Device)
 
       assert Devices.authorize(c.scope, client(), "MacBook", "plain") ==
                {:error, :invalid_challenge}
@@ -41,6 +50,20 @@ defmodule Abakus.DevicesTest do
                Devices.authorize(c.scope, client(), " ", challenge(verifier()))
 
       assert Repo.all(Device) == []
+    end
+  end
+
+  describe "authenticate/1" do
+    test "gives the scope with the user's active participant", c do
+      {:ok, participant} =
+        Participants.create_participant(Scope.system(), %{name: "Anna", email: c.scope.user.email})
+
+      verifier = verifier()
+      {:ok, code} = Devices.authorize(c.scope, client(), "MacBook", challenge(verifier))
+      {:ok, %{access_token: access}} = Devices.exchange_code(client().id, code, verifier)
+
+      assert {:ok, %Scope{participant: %{id: id}}, %Device{}} = Devices.authenticate(access)
+      assert id == participant.id
     end
   end
 
@@ -61,6 +84,20 @@ defmodule Abakus.DevicesTest do
       refute Enum.any?(stored, &(&1 in [access, refresh, code]))
     end
 
+    test "names the user's active participant and that the user owns the budget", c do
+      assert %{participant_id: nil, budget_owner: true} = sign_in_device(c.scope)
+
+      {:ok, participant} =
+        Participants.create_participant(Scope.system(), %{name: "Anna", email: c.scope.user.email})
+
+      tokens = sign_in_device(c.scope)
+      assert %{participant_id: id, budget_owner: true} = tokens
+      assert id == participant.id
+
+      assert {:ok, %{participant_id: ^id, budget_owner: true}} =
+               Devices.refresh(client().id, tokens.refresh_token)
+    end
+
     test "uses the code up, and a failed exchange signs the device out", c do
       verifier = verifier()
       {:ok, code} = Devices.authorize(c.scope, client(), "MacBook", challenge(verifier))
@@ -70,7 +107,8 @@ defmodule Abakus.DevicesTest do
       assert Repo.all(Device) == []
     end
 
-    test "refuses a code older than 60 seconds, another client and a user no longer owner", c do
+    test "refuses a code older than 60 seconds, another client and a user who may no longer sign in",
+         c do
       for {break, client_id} <- [
             {fn -> backdate("app_code", 61) end, client().id},
             {fn -> :ok end, "someone-else"},
@@ -84,6 +122,27 @@ defmodule Abakus.DevicesTest do
         assert Devices.exchange_code(client_id, code, verifier) == {:error, :invalid_grant}
       end
     end
+  end
+
+  test "a device stays signed in when its user may no longer sign apps in, and names nobody" do
+    {:ok, participant} =
+      Participants.create_participant(Scope.system(), %{
+        name: "Ben",
+        email: UsersFixtures.user_fixture().email
+      })
+
+    tokens = sign_in_device(Scope.for_participant(participant))
+    assert %{participant_id: id, budget_owner: false} = tokens
+    assert id == participant.id
+
+    {:ok, _archived} =
+      Participants.archive_participant(Scope.system(), participant)
+
+    assert {:ok, %{participant_id: nil, budget_owner: false} = refreshed} =
+             Devices.refresh(client().id, tokens.refresh_token)
+
+    assert {:ok, scope, _device} = Devices.authenticate(refreshed.access_token)
+    assert Devices.identity(scope) == %{participant_id: nil, budget_owner: false}
   end
 
   describe "refresh/2" do

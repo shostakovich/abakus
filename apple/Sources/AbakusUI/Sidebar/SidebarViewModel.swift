@@ -6,11 +6,21 @@ public enum SidebarSelection: Hashable, Sendable {
     case budget
     case allAccounts
     case account(String)
+    case kasseExpenses
+    case kasseBalances
+    case kasseActivity
 
     var showsRegister: Bool {
         switch self {
         case .allAccounts, .account: true
-        case .budget: false
+        case .budget, .kasseExpenses, .kasseBalances, .kasseActivity: false
+        }
+    }
+
+    public var area: AppArea {
+        switch self {
+        case .budget, .allAccounts, .account: .finanzen
+        case .kasseExpenses, .kasseBalances, .kasseActivity: .kasse
         }
     }
 }

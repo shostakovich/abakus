@@ -113,7 +113,8 @@ _Avoid_: Off-budget account, investment account
 The budget account the Kasse's budget link books into (`Account.shared_expenses`): its transactions are what Kasse
 expenses and reimbursements change in the budget owner's Kasse balance, so the UI offers no manual entry, file
 import or reconciling for it, as its balance is the Kasse's; the Ledger still accepts entries, and transfers from
-other registers. No other account is kept by another area: a portfolio's value is no account's (ADR 0020).
+the web's other registers, which become reimbursements, while the apps offer none and the server takes back a
+device's. No other account is kept by another area: a portfolio's value is no account's (ADR 0020).
 _Avoid_: Fed account, synced account, linked account (that is bank sync)
 
 **Reconcile**:
@@ -263,8 +264,9 @@ The one user who owns the budget, the first one invited; only they see the budge
 _Avoid_: Admin, budget user
 
 **Device**:
-One sign-in of an app, e.g. Abakus for the Mac on a MacBook, by the budget owner with their passkey: it holds the
-whole budget and syncs it, and is listed with its name, sign-in and last sync until it is signed out. UI "Gerät".
+One sign-in of an app, e.g. Abakus for the Mac on a MacBook, by the budget owner or an active participant with their
+passkey: it holds the whole budget while its user owns it, and the Kasse while its user is an active participant, and
+syncs them, and is listed with its name, sign-in and last sync until it is signed out. UI "Gerät".
 _Avoid_: Client (that is the app as OAuth knows it), session (that is the browser's), app
 
 **Area**:
@@ -285,8 +287,8 @@ _Avoid_: Settings (it is a task, not a setting)
 
 **Settings hub**:
 The sidebar's settings mode: a way back to the area used last, then the sections grouped by area, Allgemein for
-everyone with Geräte for the budget owner, Kasse for its participants; Depot for everyone, so anyone may start a
-Depot, with Belegeingang once they have a portfolio. Pages live under `/settings/…`. Code: `AbakusWeb.SettingsNav`. UI "Einstellungen".
+everyone with Geräte for those who sign apps in or still have a device, Kasse for its participants; Depot for
+everyone, so anyone may start a Depot, with Belegeingang once they have a portfolio. Pages live under `/settings/…`. Code: `AbakusWeb.SettingsNav`. UI "Einstellungen".
 _Avoid_: Settings page, Mehr (that is the dock's button)
 
 ## Kasse
@@ -300,7 +302,8 @@ The area of the shared expenses; only participants see it. UI "Kasse".
 _Avoid_: Splitwise, shared budget
 
 **Group**:
-Everybody who shares expenses; there is one, with a name. UI "Gruppe".
+Everybody who shares expenses; there is one, with a name. The Kasse's rows belong to it, not to a user, and its
+messages go to the devices of its active participants (ADR 0033). UI "Gruppe".
 _Avoid_: Household (that is the budget's), team
 
 **Participant**:
@@ -320,7 +323,8 @@ budget account they choose for it, entered in the Kasse or as a transfer in the 
 _Avoid_: Transfer (that is the budget's), settlement
 
 **Share**:
-What a participant bears of an expense, in cents; the shares add up to the expense exactly. UI "Anteil".
+What a participant bears of an expense, in cents; the live shares add up to the expense exactly. A participant who
+leaves the split leaves a deleted share, which comes back when they rejoin. UI "Anteil".
 _Avoid_: Portion, part
 
 **Split mode**:
@@ -337,12 +341,14 @@ UI "Vorgeschlagene Rückzahlungen".
 _Avoid_: Netting
 
 **Kasse category**:
-A freely named, ordered kind of expense, e.g. "Lebensmittel"; archived, never deleted. UI "Kategorie".
+A freely named, ordered kind of expense, e.g. "Lebensmittel"; archived, not deleted. Only when two get one name,
+given offline on two devices, the server merges them into the oldest and deletes the other as a tombstone, the one
+way a Kasse category is deleted. UI "Kategorie".
 _Avoid_: Unqualified Category in code (that is the budget's)
 
 **Recurring expense**:
-A rule that creates the same expense weekly, monthly or yearly, catching up on missed dates. UI "Wiederkehrende
-Ausgabe".
+A rule that creates the same expense weekly, monthly or yearly, catching up on missed dates; a deleted one stays as
+a tombstone, and its expenses no longer count as recurring. UI "Wiederkehrende Ausgabe".
 _Avoid_: Scheduled transaction (that is the Ledger's), template (that is the rule's copy of the expense)
 
 **Activity entry**:
@@ -351,7 +357,7 @@ _Avoid_: Unqualified Activity in code (that is a budget category's sum), audit l
 
 **Exchange rate**:
 Units of a foreign currency per euro, the way the ECB quotes it; for an expense the ECB reference rate of its date,
-or one entered by hand.
+or a manual rate, entered by hand in the Kasse and valid from its date on (`Abakus.Kasse.Rates.ManualRate`).
 UI "Wechselkurs", "EZB-Kurs".
 _Avoid_: FX rate in UI text
 
@@ -360,8 +366,9 @@ The budget owner's participant linked to the budget: what each expense changes i
 share, is a linked transaction in the shared-expenses account, so its balance is their Kasse balance; each
 Kasse category maps to a budget category for it. Their bank purchase of an expense they paid stays a purchase in its
 category, which so bears only their share. A reimbursement with them is a transfer between that account and the
-budget account they choose in the reimbursement form; until they choose one, it is a transaction there that still
-needs an account. A transfer they book in the register between that account and a budget account becomes a
+budget account they choose in the reimbursement form, on the web or in the apps, kept as their synced row
+(`kasse_reimbursement_accounts`); until they choose one, it is a transaction there that still needs an account. A
+transfer they book in the register between that account and a budget account becomes a
 reimbursement with the group's other active participant, or the one they pick when there are several; it completes
 an open reimbursement without account of the same amount, dated within the match window, instead. Switching it on
 makes the chosen account the shared-expenses account and books every expense and reimbursement that changes

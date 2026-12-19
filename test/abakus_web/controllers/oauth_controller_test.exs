@@ -82,6 +82,8 @@ defmodule AbakusWeb.OAuthControllerTest do
       assert html_response(page, 200) =~
                "„MacBook“ möchte sich als Abakus-App bei Abakus anmelden."
 
+      assert html_response(page, 200) =~ "Die App kann dann dein Budget lesen und ändern"
+
       decided =
         post(c.conn, ~p"/oauth/authorize", Map.put(authorization(verifier), "decision", "allow"))
 
@@ -90,7 +92,14 @@ defmodule AbakusWeb.OAuthControllerTest do
 
       first = json_response(exchange(code, verifier), 200)
 
-      assert %{"token_type" => "Bearer", "expires_in" => 3600, "device_id" => device_id} = first
+      assert %{
+               "token_type" => "Bearer",
+               "expires_in" => 3600,
+               "device_id" => device_id,
+               "participant_id" => nil,
+               "budget_owner" => true
+             } = first
+
       assert json_response(sync(first["access_token"]), 200)
 
       second = json_response(refresh(first["refresh_token"]), 200)
@@ -190,7 +199,31 @@ defmodule AbakusWeb.OAuthControllerTest do
     end
   end
 
-  describe "signed in as someone who does not own the budget" do
+  describe "signed in as a participant of the Kasse without the budget" do
+    setup %{conn: conn} do
+      Abakus.UsersFixtures.user_fixture()
+      %{conn: log_in_participant(conn, Abakus.KasseFixtures.person!("Ben").id)}
+    end
+
+    test "signs an app in that holds the Kasse", c do
+      verifier = verifier()
+
+      page = get(c.conn, ~p"/oauth/authorize?#{authorization(verifier)}")
+      assert html_response(page, 200) =~ "Die App kann dann die Kasse lesen und ändern"
+
+      decided =
+        post(c.conn, ~p"/oauth/authorize", Map.put(authorization(verifier), "decision", "allow"))
+
+      %{"code" => code} = callback_params(decided)
+
+      assert %{"participant_id" => id, "budget_owner" => false} =
+               json_response(exchange(code, verifier), 200)
+
+      assert is_binary(id)
+    end
+  end
+
+  describe "signed in as someone who neither owns the budget nor belongs to the Kasse" do
     setup :register_and_log_in_user_without_budget
 
     test "the page says so, and confirming is refused", c do
@@ -198,7 +231,7 @@ defmodule AbakusWeb.OAuthControllerTest do
 
       page = get(c.conn, ~p"/oauth/authorize?#{authorization(verifier)}")
       html = html_response(page, 200)
-      assert html =~ "Nur wer das Budget führt, kann eine App anmelden."
+      assert html =~ "Nur wer das Budget führt oder zur Kasse gehört, kann eine App anmelden."
       refute html =~ ~s(id="authorize-allow")
 
       decided =

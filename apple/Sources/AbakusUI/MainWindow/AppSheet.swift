@@ -19,6 +19,7 @@ package enum AppSheet: Identifiable {
     case addAccount(AddAccountForm)
     case closedAccounts
     case scheduled(TransactionEditor)
+    case kasseExpense(KasseExpenseForm)
 
     package var id: UUID {
         switch self {
@@ -28,6 +29,7 @@ package enum AppSheet: Identifiable {
         case .addAccount(let form): form.id
         case .closedAccounts: Self.closedAccountsId
         case .scheduled(let editor): editor.id
+        case .kasseExpense(let form): form.id
         }
     }
 }
@@ -40,6 +42,7 @@ extension AppModel {
         if let form = register.reconciliation.statementForm { return .statement(form) }
         if let form = accounts.addForm { return .addAccount(form) }
         if register.isClosedAccountsListShown { return .closedAccounts }
+        if let form = kasse.form { return .kasseExpense(form) }
         return nil
     }
 }

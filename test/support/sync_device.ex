@@ -5,11 +5,10 @@ defmodule Abakus.SyncDevice do
   field winning, as `sync/PROTOCOL.md` asks of every writer.
   """
 
-  import Ecto.Query, only: [from: 2]
   import ExUnit.Assertions
 
   alias Abakus.{Repo, Sync}
-  alias Abakus.Sync.{Clock, Message, Tables}
+  alias Abakus.Sync.{Clock, Tables}
   alias Abakus.Users.Scope
 
   defstruct [:id, :scope, clock: nil, fields: %{}, outbox: [], cursor: 0]
@@ -18,11 +17,15 @@ defmodule Abakus.SyncDevice do
   def new(scope, id), do: pull(%__MODULE__{id: id, scope: scope})
 
   @doc "Changes fields of a row at the wall time `at`, all with one clock."
-  def edit(device, table, row_id, fields, %DateTime{} = at) do
+  def edit(device, table, row_id, fields, %DateTime{} = at),
+    do: write(device, [{table, row_id, fields}], at)
+
+  @doc "Changes fields of several rows, `{table, row_id, fields}`, at the wall time `at`, all with one clock."
+  def write(device, rows, %DateTime{} = at) do
     clock = device.clock |> Clock.tick(DateTime.to_unix(at, :millisecond), device.id)
 
     messages =
-      for {column, value} <- fields do
+      for {table, row_id, fields} <- rows, {column, value} <- fields do
         %{
           "table" => table,
           "row_id" => row_id,
@@ -59,13 +62,10 @@ defmodule Abakus.SyncDevice do
 
   def sync(device), do: device |> push() |> pull()
 
-  @doc "The user's messages after `cursor` that another device than `device` wrote, in order of arrival."
-  def messages_after(%Scope{user: %{id: user_id}}, cursor, device) do
-    Repo.all(
-      from m in Message,
-        where: m.user_id == ^user_id and m.id > ^cursor and m.device != ^device,
-        order_by: m.id
-    )
+  @doc "The messages the scope reads after `cursor` that another device than `device` wrote, in order of arrival."
+  def messages_after(%Scope{} = scope, cursor, device) do
+    {messages, _cursor, false} = Sync.pull(scope, cursor, device, 1_000_000)
+    messages
   end
 
   @doc "A row's fields as the device has them, by column name."

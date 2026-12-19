@@ -7,6 +7,7 @@ defmodule AbakusWeb.Kasse.ParticipantsLiveTest do
   import AbakusWeb.PageText
 
   alias Abakus.Kasse.Participants
+  alias Abakus.SyncDevice
   alias Abakus.Users.Scope
 
   setup %{conn: conn} do
@@ -26,7 +27,7 @@ defmodule AbakusWeb.Kasse.ParticipantsLiveTest do
       |> Enum.filter(&(LazyHTML.text(&1) =~ "Dora D."))
       |> Enum.map(&(&1 |> LazyHTML.attribute("id") |> hd() |> String.replace("person-", "")))
 
-    String.to_integer(id)
+    id
   end
 
   test "lists the people with their expenses and balance", %{conn: conn, h: h} do
@@ -117,6 +118,25 @@ defmodule AbakusWeb.Kasse.ParticipantsLiveTest do
     topic = "users_sessions:#{Base.url_encode64(Abakus.Users.generate_user_session_token(user))}"
     AbakusWeb.Endpoint.subscribe(topic)
     topic
+  end
+
+  test "a device that archives a person ends that person's open pages", %{h: h} do
+    topic = subscribe_to_other_device(h.cleo)
+    {:ok, _view, _html} = live(log_in_participant(build_conn(), h.cleo), ~p"/kasse")
+    now = DateTime.utc_now()
+
+    h.anna
+    |> scope_of()
+    |> SyncDevice.new("mac")
+    |> SyncDevice.edit(
+      "kasse_participants",
+      h.cleo,
+      %{archived_at: DateTime.to_iso8601(now)},
+      now
+    )
+    |> SyncDevice.push()
+
+    assert_receive %Phoenix.Socket.Broadcast{topic: ^topic, event: "disconnect"}
   end
 
   test "archiving oneself leaves the Kasse", %{conn: conn, h: h} do

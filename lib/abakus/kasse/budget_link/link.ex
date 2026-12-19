@@ -4,7 +4,7 @@ defmodule Abakus.Kasse.BudgetLink.Link do
   start date: an expense dated before it gets a transaction only when entered or moved later; nil books all.
   """
 
-  use Abakus.Schema
+  use Abakus.Schema, uuid: true
 
   alias Abakus.Kasse.Participants.Participant
   alias Abakus.Ledger.Account
@@ -12,7 +12,7 @@ defmodule Abakus.Kasse.BudgetLink.Link do
   @primary_key false
   schema "kasse_budget_links" do
     belongs_to :participant, Participant, primary_key: true
-    belongs_to :account, Account, type: Ecto.UUID
+    belongs_to :account, Account
     field :start_date, :date
 
     timestamps()

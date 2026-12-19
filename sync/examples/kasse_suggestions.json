@@ -1,0 +1,93 @@
+{
+  "description": "Category suggestions for a Kasse expense's title that every writer computes alike: the keys of titles, and from a history of expenses (newest first, each entry `times` in a row) the category suggested for titles, null for none.",
+  "keys": [
+    { "title": "Kaufland", "key": "kaufland" },
+    { "title": "  KAUFLAND  Mitte", "key": "kaufland mitte" },
+    { "title": "Miete 03/24", "key": "miete" },
+    { "title": "Bäckerei-Müller!", "key": "bäckerei müller" },
+    { "title": "STRASSE und Straße", "key": "strasse und straße" },
+    { "title": "Café Ölmühle", "key": "café ölmühle" },
+    { "title": "Cafe\u0301 Central", "key": "cafe central" },
+    { "title": "2024", "key": "" },
+    { "title": "", "key": "" }
+  ],
+  "examples": [
+    {
+      "name": "A title suggests the category it had most often, regardless of case, ignoring an outlier",
+      "history": [
+        { "title": "Kaufland", "category_id": "food", "times": 2 },
+        { "title": "kaufland", "category_id": "dining", "times": 1 },
+        { "title": "Kaufland", "category_id": "food", "times": 3 }
+      ],
+      "suggestions": { "KAUFLAND": "food", "kaufland!": "food" }
+    },
+    {
+      "name": "A tie goes to the most recent category",
+      "history": [
+        { "title": "DM", "category_id": "home", "times": 1 },
+        { "title": "dm", "category_id": "food", "times": 1 }
+      ],
+      "suggestions": { "dm": "home" }
+    },
+    {
+      "name": "Only the last ten expenses of a title count",
+      "history": [
+        { "title": "Rewe", "category_id": "dining", "times": 3 },
+        { "title": "Rewe", "category_id": "food", "times": 7 },
+        { "title": "Rewe", "category_id": "dining", "times": 10 }
+      ],
+      "suggestions": { "Rewe": "food" }
+    },
+    {
+      "name": "The whole title first, else the word with the most support",
+      "history": [
+        { "title": "Kaufland", "category_id": "food", "times": 3 },
+        { "title": "Kino am Markt", "category_id": "dining", "times": 2 },
+        { "title": "Markt", "category_id": "home", "times": 1 }
+      ],
+      "suggestions": {
+        "MARKT": "home",
+        "Kaufland Markt": "food",
+        "Markt Kaufland": "food",
+        "Kino": "dining",
+        "am": null,
+        "Tankstelle": null,
+        "": null,
+        "2024": null
+      }
+    },
+    {
+      "name": "A word needs two thirds of its last ten expenses",
+      "history": [
+        { "title": "Bäcker Brot", "category_id": "food", "times": 1 },
+        { "title": "Brot Sonntag", "category_id": "food", "times": 1 },
+        { "title": "Brot Laden", "category_id": "home", "times": 1 },
+        { "title": "dm Drogerie", "category_id": "home", "times": 1 },
+        { "title": "dm Markt", "category_id": "food", "times": 1 }
+      ],
+      "suggestions": { "Brot": "food", "dm": null, "Drogerie": "home", "Brot dm": "food" }
+    },
+    {
+      "name": "A filler word suggests nothing",
+      "history": [
+        { "title": "Brot und Butter", "category_id": "food", "times": 1 },
+        { "title": "Brot und Käse", "category_id": "food", "times": 1 }
+      ],
+      "suggestions": { "und": null, "Käse": "food", "Brot und Butter": "food" }
+    },
+    {
+      "name": "A word counts once per title",
+      "history": [
+        { "title": "Rewe Rewe", "category_id": "food", "times": 1 },
+        { "title": "Rewe Markt", "category_id": "home", "times": 1 },
+        { "title": "Rewe Center", "category_id": "home", "times": 1 }
+      ],
+      "suggestions": { "Rewe": "home" }
+    },
+    {
+      "name": "Letters split where a combining mark stands",
+      "history": [{ "title": "Cafe\u0301 Central", "category_id": "dining", "times": 1 }],
+      "suggestions": { "cafe central": "dining", "Café": null, "Cafe": "dining" }
+    }
+  ]
+}

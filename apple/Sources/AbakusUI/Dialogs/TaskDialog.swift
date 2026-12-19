@@ -97,7 +97,7 @@ extension TaskDialog where Choice == MessageChoice {
         .message(InvalidBalance.instruction, InvalidBalance.content(escaped(text), bold: bold))
     }
 
-    private static func escaped(_ text: String) -> String {
+    static func escaped(_ text: String) -> String {
         text.replacingOccurrences(of: "&", with: "&amp;").replacingOccurrences(of: "<", with: "&lt;")
             .replacingOccurrences(of: ">", with: "&gt;")
     }

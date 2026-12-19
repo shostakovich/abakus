@@ -1,5 +1,5 @@
 defmodule AbakusWeb.OAuthHTML do
-  @moduledoc "The page on which the budget owner confirms an app's sign-in."
+  @moduledoc "The page on which a user confirms an app's sign-in, if they may sign apps in."
   use AbakusWeb, :html
 
   def authorize(assigns) do
@@ -9,11 +9,11 @@ defmodule AbakusWeb.OAuthHTML do
         <p id="authorize-request">
           „{@request.device_name}“ möchte sich als {@request.client.name} bei Abakus anmelden.
         </p>
-        <p :if={@owner?} class="text-sm text-base-content/70">
-          Die App kann dann dein Budget lesen und ändern, bis du sie unter Einstellungen → Geräte abmeldest.
+        <p :if={@may_sign_in?} id="authorize-holds" class="text-sm text-base-content/70">
+          Die App kann dann {holds(@holds)} lesen und ändern, bis du sie unter Einstellungen → Geräte abmeldest.
         </p>
-        <p :if={!@owner?} id="authorize-not-owner" class="text-sm text-base-content/70">
-          Nur wer das Budget führt, kann eine App anmelden.
+        <p :if={!@may_sign_in?} id="authorize-refused" class="text-sm text-base-content/70">
+          Nur wer das Budget führt oder zur Kasse gehört, kann eine App anmelden.
         </p>
 
         <.form for={%{}} id="authorize-form" action={~p"/oauth/authorize"} class="mt-2 flex gap-2">
@@ -25,7 +25,7 @@ defmodule AbakusWeb.OAuthHTML do
           <input type="hidden" name="device_name" value={@request.device_name} />
           <input :if={@request.state} type="hidden" name="state" value={@request.state} />
           <.button
-            :if={@owner?}
+            :if={@may_sign_in?}
             id="authorize-allow"
             type="submit"
             name="decision"
@@ -43,6 +43,10 @@ defmodule AbakusWeb.OAuthHTML do
     </Layouts.auth>
     """
   end
+
+  defp holds(%{budget_owner: true, participant_id: nil}), do: "dein Budget"
+  defp holds(%{budget_owner: true}), do: "dein Budget und die Kasse"
+  defp holds(%{budget_owner: false}), do: "die Kasse"
 
   def invalid_client(assigns) do
     ~H"""

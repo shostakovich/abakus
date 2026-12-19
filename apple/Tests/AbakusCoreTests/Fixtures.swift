@@ -17,6 +17,19 @@ func withTemporaryDatabase<T>(_ body: (URL) throws -> T) rethrows -> T {
     return try body(folder.appendingPathComponent("budget.sqlite"))
 }
 
+/// What takes a database back to version 4, before the apps held the Kasse.
+let version5Schema = "DROP TABLE ecb_rates; PRAGMA user_version = 5;"
+
+let version4Schema =
+    "DROP TABLE ecb_rates;" + SyncTable.kasse.map { "DROP TABLE \($0.name);" }.joined()
+        + """
+        ALTER TABLE transactions DROP COLUMN kasse_expense_id;
+        ALTER TABLE sync_state DROP COLUMN participant_id;
+        ALTER TABLE sync_state DROP COLUMN owns_budget;
+        ALTER TABLE sync_state DROP COLUMN snapshot_due;
+        PRAGMA user_version = 4;
+        """
+
 func savedAndLoaded(_ budget: Budget) throws -> Budget {
     let database = try BudgetDatabase()
     try database.save(budget, over: nil, now: Date())

@@ -26,8 +26,11 @@ final class FakeAbakus: HTTPTransport, @unchecked Sendable {
     private var _failure: URLError.Code?
     private var _holdsRefreshes = false
     private var _requests: [URLRequest] = []
+    private var _ecbRates: [String: [String: String]] = [:]
 
     var deviceId = "mac-1"
+    /// Who the token answers name; nil for a server before they named it.
+    var identity: SyncIdentity? = SyncIdentity(participantId: nil, ownsBudget: true)
     /// Like the server's 1000: an answer reads at most this many messages.
     var pageSize = 1000
 
@@ -75,6 +78,11 @@ final class FakeAbakus: HTTPTransport, @unchecked Sendable {
         set { lock.withLock { _refusesPushes = newValue } }
     }
     var requests: [URLRequest] { lock.withLock { _requests } }
+    /// The ECB rates the server holds; a device gets those after the last day it holds, every one while it has none.
+    var ecbRates: [String: [String: String]] {
+        get { lock.withLock { _ecbRates } }
+        set { lock.withLock { _ecbRates = newValue } }
+    }
 
     func messages(from device: String) -> [SyncMessage] {
         lock.withLock { log.filter { $0.device == device }.map(\.message) }
@@ -140,7 +148,10 @@ final class FakeAbakus: HTTPTransport, @unchecked Sendable {
             return answer(400, ["error": "invalid_request", "detail": "foreign clock"])
         }
         lock.withLock { append(push.messages, from: device) }
-        while push.messages.isEmpty && waits && pulled(after: push.cursor, for: device).messages.isEmpty {
+        let rates = ecbRates(after: push.ecbRatesAfter)
+        while push.messages.isEmpty && rates.isEmpty && waits
+            && pulled(after: push.cursor, for: device).messages.isEmpty
+        {
             do {
                 try await Task.sleep(for: .milliseconds(5))
             } catch {
@@ -148,7 +159,16 @@ final class FakeAbakus: HTTPTransport, @unchecked Sendable {
             }
         }
         let pulled = pulled(after: push.cursor, for: device)
-        return try json(200, Answer(cursor: pulled.cursor, messages: pulled.messages, more: pulled.more))
+        let identity = lock.withLock { self.identity }
+        return try json(
+            200,
+            Answer(
+                cursor: pulled.cursor, messages: pulled.messages, more: pulled.more, ecbRates: rates,
+                participantId: identity?.participantId, budgetOwner: identity?.ownsBudget))
+    }
+
+    private func ecbRates(after day: String?) -> [String: [String: String]] {
+        ecbRates.mapValues { days in days.filter { day == nil || $0.key > day! } }.filter { !$0.value.isEmpty }
     }
 
     private func pulled(after cursor: Int, for device: String) -> (cursor: Int, messages: [SyncMessage], more: Bool) {
@@ -180,12 +200,15 @@ final class FakeAbakus: HTTPTransport, @unchecked Sendable {
         issued += 1
         accessTokens["access-\(issued)"] = device
         refreshTokens["refresh-\(issued)"] = device
-        return answer(
-            200,
-            [
-                "access_token": "access-\(issued)", "token_type": "Bearer", "expires_in": 3600,
-                "refresh_token": "refresh-\(issued)", "device_id": device,
-            ])
+        var body: [String: Any] = [
+            "access_token": "access-\(issued)", "token_type": "Bearer", "expires_in": 3600,
+            "refresh_token": "refresh-\(issued)", "device_id": device,
+        ]
+        if let identity {
+            body["participant_id"] = identity.participantId ?? NSNull()
+            body["budget_owner"] = identity.ownsBudget
+        }
+        return answer(200, body)
     }
 
     /// Lets the next access token run out at once.
@@ -215,12 +238,28 @@ final class FakeAbakus: HTTPTransport, @unchecked Sendable {
     private struct Push: Decodable {
         var cursor: Int
         var messages: [SyncMessage]
+        var ecbRatesAfter: String?
+
+        private enum CodingKeys: String, CodingKey {
+            case cursor, messages
+            case ecbRatesAfter = "ecb_rates_after"
+        }
     }
 
     private struct Answer: Encodable {
         var cursor: Int
         var messages: [SyncMessage]
         var more: Bool
+        var ecbRates: [String: [String: String]]
+        var participantId: String?
+        var budgetOwner: Bool?
+
+        private enum CodingKeys: String, CodingKey {
+            case cursor, messages, more
+            case ecbRates = "ecb_rates"
+            case participantId = "participant_id"
+            case budgetOwner = "budget_owner"
+        }
     }
 }
 

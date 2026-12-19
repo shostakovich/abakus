@@ -32,7 +32,8 @@ import Testing
             }
         }
         try database.adopt(
-            snapshot, deviceId: "mac-1", serverURL: FakeAbakus.url, settings: LocalBudgetSettings(budgetName: ""))
+            snapshot, deviceId: "mac-1", serverURL: FakeAbakus.url, identity: nil,
+            settings: LocalBudgetSettings(budgetName: ""))
         let store = try BudgetStore.open(database, today: { october23 })
         let id = store.budget.transactions[10_000].id
 

@@ -56,7 +56,7 @@ defmodule Abakus.Kasse.Expenses.ForeignExpensesTest do
   test "rotates the extra euro cent of foreign amounts with the expense ID", %{h: h} do
     people = [h.anna, h.ben]
 
-    for _ <- 1..4 do
+    for rotation <- 0..3 do
       expense =
         h
         |> foreign("Taxi", 1000, "USD", 0.999, "2026-09-01", h.anna, people)
@@ -64,10 +64,10 @@ defmodule Abakus.Kasse.Expenses.ForeignExpensesTest do
           split_mode: :amount,
           parts: [%{participant_id: h.anna, weight: 500}, %{participant_id: h.ben, weight: 500}]
         })
-        |> create!(h.anna)
+        |> create!(h.anna, id: expense_id(rotation))
 
       assert expense.amount_cents == 1001
-      assert share(expense, Enum.at(people, rem(expense.id, 2))) == 501
+      assert share(expense, Enum.at(people, rem(rotation, 2))) == 501
     end
   end
 
@@ -84,7 +84,7 @@ defmodule Abakus.Kasse.Expenses.ForeignExpensesTest do
             %{participant_id: h.ben, weight: 333}
           ]
         })
-        |> create!(h.anna)
+        |> create!(h.anna, id: expense_id(1))
 
       %{expense: expense}
     end

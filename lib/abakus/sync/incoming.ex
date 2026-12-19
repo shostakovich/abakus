@@ -1,62 +1,87 @@
 defmodule Abakus.Sync.Incoming do
   @moduledoc """
-  Applies a device's messages (`sync/PROTOCOL.md`) in one database transaction, foreign keys checked at its end so
-  rows may come in any order; a push that leaves a row pointing at none is refused whole, and so is one with a clock
-  more than five minutes ahead of the server's time, as that clock would outrun every other writer's. Messages for
-  tables or columns the server does not sync are ignored, and so is one already stored with the same clock for the
-  same field. The rest are stored; a message for a row of another user, or pointing at one, is dropped. A message
-  changes its field when its clock is newer than the field's, unless the field is not the device's to change
-  (`Abakus.Sync.Authority`); a row that does not exist yet is created with the fields its messages bring and belongs
-  to the scope's user.
+  Applies a device's messages (`sync/PROTOCOL.md`) in one database transaction, foreign keys checked at its end so rows
+  may come in any order; a push that leaves a row pointing at none is refused whole, and so is one with a clock more
+  than five minutes ahead of the server's time, as that clock would outrun every other writer's. Messages for tables or
+  columns the server does not sync are ignored, and so is one already stored with the same clock for the same field. The
+  rest are stored; a message for a row of another user, or pointing at one, is dropped, and so is one for the user's
+  tables unless the scope is the budget owner's, one for the group's tables (ADR 0033) unless it is an active
+  participant's, and one the Kasse does not let a device write (`Abakus.Kasse.Incoming`). A message changes its field
+  when its clock is newer than the field's, unless the field is not the device's to change (`Abakus.Sync.Authority`,
+  `Abakus.Kasse.Incoming`) or would make a transfer with the shared-expenses account
+  (`Abakus.Kasse.BudgetLink.Incoming`); a row that does not exist yet is created with the fields its messages bring and
+  belongs to the scope's user, or to the group.
 
-  Then the server settles what the rules need, writing like any writer: it writes the refused fields again and
-  deletes the parts added to a led transaction; an account without its transfer payee gets one; payees, or
-  categories in one group, that the messages created, renamed or moved and that share a lookup key with another one
-  are merged into the oldest; what the messages point at a merged payee points at the end of its chain of
-  successors; a deleted category without a successor or ending a cycle of successors, and a group still holding
-  categories, come back; and the Kasse's and the Depot's links leave the categories the messages deleted.
+  Then the server settles what the rules need, writing like any writer: it writes the refused fields again and deletes
+  the parts added to a led transaction and the new transfers with the shared-expenses account; an account without its
+  transfer payee gets one; payees, or categories in one group, that the messages created, renamed or moved and that
+  share a lookup key with another one are merged into the oldest; what the messages point at a merged payee points at
+  the end of its chain of successors; a deleted category without a successor or ending a cycle of successors, and a
+  group still holding categories, come back; and the Kasse's and the Depot's links leave the categories the messages
+  deleted. The Kasse settles its own (`Abakus.Kasse.Incoming`).
   """
 
   import Ecto.Query
 
-  alias Abakus.{Categories, Ids, Ledger, LocalTime, Names, Repo, Sync}
+  alias Abakus.{Categories, Ids, Kasse, Ledger, LocalTime, Names, Repo, Sync}
   alias Abakus.Categories.Category
+  alias Abakus.Kasse.BudgetLink
+  alias Abakus.Kasse.Expenses.Expense
   alias Abakus.Ledger.{Account, Payee}
   alias Abakus.Sync.{Authority, Clock, FieldClock, Message, Tables}
   alias Abakus.Users.Scope
 
   @ahead_ms 5 * 60 * 1000
 
-  @doc "Applies the messages; `{:ok, stored}` with how many were stored, else `{:error, reason}`."
-  def apply(_scope, _device, []), do: {:ok, 0}
+  @doc """
+  Applies the messages; `{:ok, stored}` with the messages stored, each with its `user_id`, else `{:error, reason}`.
+  """
+  def apply(_scope, _device, []), do: {:ok, []}
 
-  def apply(%Scope{user: %{id: user_id}} = scope, device, messages) do
+  def apply(%Scope{} = scope, device, messages) do
     with {:ok, parsed} <- parse(messages, device),
-         do: Repo.transact(fn -> apply_parsed(scope, user_id, parsed) end)
+         do: Repo.transact(fn -> apply_parsed(scope, parsed) end)
   rescue
     error in [Exqlite.Error, Ecto.ConstraintError] ->
       {:error, {:rejected, Exception.message(error)}}
   end
 
-  defp apply_parsed(scope, user_id, parsed) do
+  defp apply_parsed(%Scope{user: %{id: user_id}} = scope, parsed) do
     Repo.query!("PRAGMA defer_foreign_keys = ON")
 
     fresh =
       parsed
       |> Enum.uniq_by(&key/1)
       |> reject_stored()
-      |> owned_by(user_id)
+      |> owned_by(scope)
       |> pointing_at_own(user_id)
+      |> Enum.map(&Map.put(&1, :user_id, if(Tables.group?(&1.schema), do: nil, else: user_id)))
 
-    Sync.store_messages(Enum.map(fresh, &Map.put(&1, :user_id, user_id)))
+    Sync.store_messages(fresh)
 
     {applied, refused, undone} = fresh |> winners() |> Authority.check()
+    {applied, taken_back, undone_transfers} = BudgetLink.Incoming.take_back(applied)
+    {applied, kasse_refused} = Kasse.Incoming.check(applied)
+    before = Kasse.Incoming.before(applied)
     touched = applied |> put_rows(user_id) |> Enum.flat_map(&touched/1)
     Sync.put_field_clocks(applied)
 
-    with {:ok, _settled} <- settle(scope, applied, touched, refused, undone),
+    with {:ok, _settled} <-
+           settle(
+             scope,
+             applied,
+             touched,
+             refused ++ taken_back ++ refusals(kasse_refused),
+             undone ++ undone_transfers
+           ),
+         :ok <- Kasse.Incoming.settle(scope, applied, kasse_refused, before),
          :ok <- check_references(applied),
-         do: {:ok, length(fresh)}
+         do: {:ok, fresh}
+  end
+
+  defp refusals(messages) do
+    for {{schema, id}, row_messages} <- Enum.group_by(messages, &{&1.schema, &1.row_id}),
+        do: {schema, id, Enum.map(row_messages, & &1.field)}
   end
 
   defp check_references(applied) do
@@ -181,17 +206,35 @@ defmodule Abakus.Sync.Incoming do
     Enum.reject(messages, &MapSet.member?(stored, key(&1)))
   end
 
-  defp owned_by(messages, user_id) do
-    rows = Enum.group_by(messages, &{&1.schema, &1.row_id})
+  defp owned_by(messages, %Scope{user: %{id: user_id}} = scope) do
+    {group, own} =
+      messages
+      |> Enum.group_by(&{&1.schema, &1.row_id})
+      |> Enum.split_with(fn {{schema, _id}, _messages} -> Tables.group?(schema) end)
+
+    owned = MapSet.union(own_rows(own, scope, user_id), group_rows(group, scope))
+    Enum.filter(messages, &MapSet.member?(owned, {&1.schema, &1.row_id}))
+  end
+
+  defp own_rows(rows, scope, user_id) do
+    if Sync.budget?(scope),
+      do: owned_by_user(Map.new(rows), user_id),
+      else: MapSet.new()
+  end
+
+  defp owned_by_user(rows, user_id) do
     owners = existing_owners(rows)
 
-    owned =
-      for {{schema, id}, row_messages} <- rows,
-          owner(schema, id, row_messages, rows, owners, user_id) == user_id,
-          into: MapSet.new(),
-          do: {schema, id}
+    for {{schema, id}, row_messages} <- rows,
+        owner(schema, id, row_messages, rows, owners, user_id) == user_id,
+        into: MapSet.new(),
+        do: {schema, id}
+  end
 
-    Enum.filter(messages, &MapSet.member?(owned, {&1.schema, &1.row_id}))
+  defp group_rows(rows, scope) do
+    if Sync.group?(scope),
+      do: rows |> Kasse.Incoming.writable() |> MapSet.new(),
+      else: MapSet.new()
   end
 
   defp owner(schema, id, row_messages, rows, owners, user_id) do
@@ -237,7 +280,7 @@ defmodule Abakus.Sync.Incoming do
   defp target(message) do
     case Tables.reference(message.schema, message.field) do
       nil -> []
-      schema -> [{schema, message.decoded}]
+      schema -> if Tables.group?(schema), do: [], else: [{schema, message.decoded}]
     end
   end
 
@@ -321,19 +364,34 @@ defmodule Abakus.Sync.Incoming do
   end
 
   defp put_row(schema, id, fields, user_id) do
-    fields = Map.merge(fields, derived(schema, fields))
-
     if Repo.exists?(from r in schema, where: r.id == ^id) do
       Repo.update_all(from(r in schema, where: r.id == ^id),
-        set: Keyword.new(Map.put(fields, :updated_at, DateTime.utc_now()))
+        set: Keyword.new(fields |> Map.merge(derived(schema, fields)) |> stamped(schema))
       )
 
       false
     else
-      owner = if Tables.parent(schema), do: %{}, else: %{user_id: user_id}
-      Repo.insert!(struct(schema, Map.merge(fields, Map.put(owner, :id, id))))
+      owner =
+        if Tables.parent(schema) || Tables.group?(schema), do: %{}, else: %{user_id: user_id}
+
+      row = struct(schema, Map.merge(fields, Map.put(owner, :id, id)))
+      Repo.insert!(Map.merge(row, derived(schema, Map.from_struct(row))))
       true
     end
+  end
+
+  defp stamped(fields, schema) do
+    if :updated_at in schema.__schema__(:fields),
+      do: Map.put(fields, :updated_at, DateTime.utc_now()),
+      else: fields
+  end
+
+  defp derived(Expense, fields) do
+    for {field, folded} <- [title: :title_folded, notes: :notes_folded],
+        text = Map.get(fields, field),
+        is_binary(text),
+        into: %{},
+        do: {folded, :string.casefold(text)}
   end
 
   defp derived(schema, %{name: name}) when is_binary(name) do
